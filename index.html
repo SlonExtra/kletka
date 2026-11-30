@@ -55,7 +55,11 @@ h1,h2,h3{font-family:'Alegreya SC',Georgia,serif;font-weight:700;margin:0;line-h
 .cell .cost{position:absolute;right:4px;bottom:2px;font-size:12px;font-weight:700;color:#fff;text-shadow:0 1px 2px #000;z-index:1}
 .cell.rock{background:#3a3f44 !important}
 .cell.rock svg{position:absolute;inset:6%;width:88%;height:88%;filter:drop-shadow(3px 5px 3px #0009)}
-.tok{position:absolute;left:0;top:0;width:var(--c);height:var(--c);pointer-events:none;transition:transform .12s linear;z-index:2}
+.tok{position:absolute;left:0;top:0;width:calc(var(--c) * var(--sz,1));height:calc(var(--c) * var(--sz,1));pointer-events:none;transition:transform .12s linear;z-index:2}
+.tok.big{z-index:1}.tok.big .disc{inset:6%;border-width:4px}.tok.big .hpb{height:7px;bottom:2%}
+.tok.leap{transition:transform .3s cubic-bezier(.3,-.4,.5,1.4)}.tok.leap .disc{animation:leapUp .3s ease-in-out}
+@keyframes leapUp{50%{scale:1.25;filter:drop-shadow(0 14px 8px #0008)}}
+.tok.st-prone .disc{transform:rotate(80deg) scale(.92)}
 .tok.noanim{transition:none}
 .disc{position:absolute;inset:11%;border-radius:50%;display:grid;place-items:center;border:3px solid var(--rim);
   background:radial-gradient(circle at 35% 30%,var(--hi),var(--base) 70%);box-shadow:0 5px 8px #000a,inset 0 -3px 6px #0006,inset 0 2px 3px #ffffff40}
@@ -491,6 +495,7 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
     <div class="party" id="mapSel"></div>
     <div class="party" id="partyA"></div>
     <div class="party" id="partyB"></div>
+    <div class="row" id="foeRow"><label>Противники<select id="sFoes"></select></label></div>
     <p class="small" id="foes"></p>
     <button class="go" id="bGo">В бой</button>
     <p class="note">Наведите курсор на врага — увидите шанс попадания. Правая кнопка мыши или Esc — отмена.</p>
@@ -583,6 +588,11 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
     heavyCrossbow: W('Тяжёлый арбалет', 'martial', '1d10', 'piercing', { ranged: 20, heavy: true, twoHanded: true }),
     longbow:     W('Длинный лук', 'martial', '1d8', 'piercing', { ranged: 30, heavy: true, twoHanded: true }),
     claw:        W('Когти', 'natural', '2d6', 'slashing'),
+    bite:        W('Укус', 'natural', '1d6', 'piercing'),
+    beak:        W('Клюв', 'natural', '1d10', 'piercing'),
+    gore:        W('Бодание', 'natural', '2d8', 'piercing'),
+    rock:        W('Камень', 'natural', '3d10', 'bludgeoning', { ranged: 12 }),
+    web:         W('Паутина', 'natural', '1d4', 'bludgeoning', { ranged: 6 }),
   };
 
   /* ---------- доспехи ---------- */
@@ -797,11 +807,48 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
                    attacks: [atk('spear', 4, '1d8', 2), atk('longbow', 3, '1d8', 1)] },
     veteran:     { name: 'Ветеран', cr: 3, emblem: 'veteran', ac: 17, hp: 58, speed: 6, stats: { str: 16, dex: 13, con: 14, int: 10, wis: 11, cha: 10 }, role: 'melee',
                    attacks: [atk('longsword', 5, '1d8', 3), atk('heavyCrossbow', 3, '1d10', 1)], extraAttacks: 1 },
+    // Минотавр (Monster Manual, dnd.su): секира, бодание с «атакой в броске», безрассудство
     minotaur:    { name: 'Минотавр', cr: 3, emblem: 'minotaur', size: 'L', ac: 14, hp: 76, speed: 8, stats: { str: 18, dex: 11, con: 16, int: 6, wis: 16, cha: 9 }, role: 'melee',
-                   attacks: [atk('greataxe', 6, '2d12', 4)] },
-    hillGiant:   { name: 'Холмовой великан', cr: 5, emblem: 'giant', size: 'L', ac: 13, hp: 105, speed: 8, stats: { str: 21, dex: 8, con: 19, int: 5, wis: 9, cha: 6 }, role: 'melee',
-                   attacks: [atk('greatclub', 8, '3d8', 5), atk('javelin', 8, '3d6', 5)], extraAttacks: 1 },
+                   attacks: [atk('greataxe', 6, '2d12', 4), atk('gore', 6, '2d8', 4, { rush: { min: 2, dice: '2d8', dc: 14, push: 2 } })], traits: ['reckless'] },
+    // Холмовой великан — огромный (3×3): палица с досягаемостью 10 фт и камень отдельным действием
+    hillGiant:   { name: 'Холмовой великан', cr: 5, emblem: 'giant', size: 'H', ac: 13, hp: 105, speed: 8, stats: { str: 21, dex: 8, con: 19, int: 5, wis: 9, cha: 6 }, role: 'melee',
+                   attacks: [atk('greatclub', 8, '3d8', 5, { reach: 2 }), atk('rock', 8, '3d10', 5, { cost: 'action', icon: '●' })], extraAttacks: 1 },
   };
+
+  /* ---------- чудовища с особыми приёмами (Monster Manual 2014, бестиарий dnd.su) ---------- */
+  Object.assign(DND.MONSTERS, {
+    kobold:      { name: 'Кобольд', cr: 0.125, emblem: 'kobold', size: 'S', ac: 12, hp: 5, speed: 6, stats: { str: 7, dex: 15, con: 9, int: 8, wis: 7, cha: 8 }, role: 'melee',
+                   attacks: [atk('dagger', 4, '1d4', 2), atk('sling', 4, '1d4', 2)], traits: ['packTactics'] },
+    wolf:        { name: 'Волк', cr: 0.25, emblem: 'wolf', ac: 13, hp: 11, speed: 8, stats: { str: 12, dex: 15, con: 12, int: 3, wis: 12, cha: 6 }, role: 'melee',
+                   attacks: [atk('bite', 4, '2d4', 2, { rider: { type: 'prone', save: 'str', dc: 11 } })], traits: ['packTactics'] },
+    direWolf:    { name: 'Лютый волк', cr: 1, emblem: 'wolf', size: 'L', ac: 14, hp: 37, speed: 10, stats: { str: 17, dex: 15, con: 15, int: 3, wis: 12, cha: 7 }, role: 'melee',
+                   attacks: [atk('bite', 5, '2d6', 3, { rider: { type: 'prone', save: 'str', dc: 13 } })], traits: ['packTactics'] },
+    giantSpider: { name: 'Гигантский паук', cr: 1, emblem: 'spider', size: 'L', ac: 14, hp: 26, speed: 6, stats: { str: 14, dex: 16, con: 12, int: 2, wis: 11, cha: 4 }, role: 'melee',
+                   attacks: [atk('bite', 5, '1d8', 3, { rider: { type: 'poison', save: 'con', dc: 11, dice: '2d8', dmg: 'poison' } }),
+                             atk('web', 5, null, 0, { name: 'Паутина', icon: '⌗', cost: 'action', ranged: true, range: 6, recharge: 5, rider: { type: 'restrain', dc: 12 } })] },
+    ghoul:       { name: 'Упырь', cr: 1, emblem: 'ghoul', ac: 12, hp: 22, speed: 6, stats: { str: 13, dex: 15, con: 10, int: 7, wis: 10, cha: 6 }, role: 'melee', immune: ['poison'],
+                   attacks: [atk('bite', 2, '2d6', 2), atk('claw', 4, '2d4', 2, { rider: { type: 'paralyze', save: 'con', dc: 10, notElf: true } })] },
+    ankheg:      { name: 'Анхег', cr: 2, emblem: 'ankheg', size: 'L', ac: 14, hp: 39, speed: 6, stats: { str: 17, dex: 11, con: 13, int: 1, wis: 13, cha: 6 }, role: 'melee',
+                   attacks: [atk('bite', 5, '2d6', 3, { dmg: 'slashing', extra: { dice: '1d6', dmg: 'acid' }, rider: { type: 'grapple', dc: 13 }, advIfGrappled: true })],
+                   specials: [{ id: 'acidSpray', name: 'Кислотная струя', icon: '≋', kind: 'area', target: 'dir', shape: 'line', size: 6, save: 'dex', dc: 13, dice: '3d6', dmg: 'acid', half: true, recharge: 6, notWhileGrappling: true }] },
+    hellHound:   { name: 'Адская гончая', cr: 3, emblem: 'hound', ac: 15, hp: 45, speed: 10, stats: { str: 17, dex: 12, con: 14, int: 6, wis: 13, cha: 6 }, role: 'melee', immune: ['fire'],
+                   attacks: [atk('bite', 5, '1d8', 3, { extra: { dice: '2d6', dmg: 'fire' } })], traits: ['packTactics'],
+                   specials: [{ id: 'fireBreath', name: 'Огненное дыхание', icon: '♨', kind: 'area', target: 'dir', shape: 'cone', size: 3, save: 'dex', dc: 12, dice: '6d6', dmg: 'fire', half: true, recharge: 5 }] },
+    winterWolf:  { name: 'Полярный волк', cr: 3, emblem: 'wolf', size: 'L', ac: 13, hp: 75, speed: 10, stats: { str: 18, dex: 13, con: 14, int: 7, wis: 12, cha: 8 }, role: 'melee', immune: ['cold'],
+                   attacks: [atk('bite', 6, '2d6', 4, { rider: { type: 'prone', save: 'str', dc: 14 } })], traits: ['packTactics'],
+                   specials: [{ id: 'frostBreath', name: 'Холодное дыхание', icon: '❄', kind: 'area', target: 'dir', shape: 'cone', size: 3, save: 'dex', dc: 12, dice: '4d8', dmg: 'cold', half: true, recharge: 5 }] },
+    owlbear:     { name: 'Совомед', cr: 3, emblem: 'owlbear', size: 'L', ac: 13, hp: 59, speed: 8, stats: { str: 20, dex: 12, con: 17, int: 3, wis: 12, cha: 7 }, role: 'melee',
+                   attacks: [atk('claw', 7, '2d8', 5, { name: 'Когти' }), atk('beak', 7, '1d10', 5)], extraAttacks: 1 },
+    wight:       { name: 'Умертвие', cr: 3, emblem: 'wight', ac: 14, hp: 45, speed: 6, stats: { str: 15, dex: 14, con: 16, int: 10, wis: 13, cha: 15 }, role: 'melee', resist: ['necrotic'], immune: ['poison'],
+                   attacks: [atk('longsword', 4, '1d8', 2), atk('longbow', 4, '1d8', 2), atk('claw', 4, '1d6', 2, { name: 'Вытягивание жизни', icon: '☠', dmg: 'necrotic', rider: { type: 'drain', save: 'con', dc: 13 } })], extraAttacks: 1 },
+    bulette:     { name: 'Панцирница', cr: 5, emblem: 'bulette', size: 'L', ac: 17, hp: 94, speed: 8, stats: { str: 19, dex: 11, con: 21, int: 2, wis: 10, cha: 5 }, role: 'melee',
+                   attacks: [atk('bite', 7, '4d12', 4)],
+                   specials: [{ id: 'deadlyLeap', name: 'Смертельный прыжок', icon: '⤒', kind: 'leap', target: 'cell', range: 6, dc: 16, dice: '3d6+4', moveCost: 3 }] },
+    youngWhiteDragon: { name: 'Молодой белый дракон', cr: 6, emblem: 'dragon', size: 'L', ac: 17, hp: 133, speed: 8, stats: { str: 18, dex: 10, con: 18, int: 6, wis: 11, cha: 12 }, role: 'melee',
+                   saves: ['dex', 'con', 'wis', 'cha'], immune: ['cold'],
+                   attacks: [atk('bite', 7, '2d10', 4, { reach: 2, extra: { dice: '1d8', dmg: 'cold' } }), atk('claw', 7, '2d6', 4)], extraAttacks: 2,
+                   specials: [{ id: 'coldBreath', name: 'Холодное дыхание', icon: '❄', kind: 'area', target: 'dir', shape: 'cone', size: 6, save: 'con', dc: 15, dice: '10d8', dmg: 'cold', half: true, recharge: 5 }] },
+  });
 
   // Боссы башни
   Object.assign(DND.MONSTERS, {
@@ -811,6 +858,19 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
                     attacks: [atk('morningstar', 5, '2d8', 3), atk('javelin', 5, '2d6', 3)], extraAttacks: 1 },
     orcWarChief:  { name: 'Вождь орков', cr: 4, boss: true, emblem: 'orc', ac: 16, hp: 93, speed: 6, stats: { str: 18, dex: 12, con: 18, int: 11, wis: 11, cha: 16 }, role: 'melee',
                     attacks: [atk('greataxe', 6, '1d12', 4), atk('javelin', 6, '1d6', 4)], extraAttacks: 1, traits: ['aggressive'] },
+    packLeader:   { name: 'Вожак стаи', cr: 2, boss: true, emblem: 'wolf', size: 'L', ac: 14, hp: 52, speed: 10, stats: { str: 17, dex: 15, con: 15, int: 3, wis: 12, cha: 7 }, role: 'melee',
+                    attacks: [atk('bite', 5, '2d6', 3, { rider: { type: 'prone', save: 'str', dc: 13 } })], extraAttacks: 1, traits: ['packTactics'] },
+    owlbearBoss:  { name: 'Совомед-людоед', cr: 3, boss: true, emblem: 'owlbear', size: 'L', ac: 13, hp: 80, speed: 8, stats: { str: 20, dex: 12, con: 17, int: 3, wis: 12, cha: 7 }, role: 'melee',
+                    attacks: [atk('claw', 7, '2d8', 5, { name: 'Когти' }), atk('beak', 7, '1d10', 5)], extraAttacks: 1 },
+    minotaurBoss: { name: 'Страж лабиринта', cr: 4, boss: true, emblem: 'minotaur', size: 'L', ac: 15, hp: 85, speed: 8, stats: { str: 18, dex: 11, con: 16, int: 6, wis: 16, cha: 9 }, role: 'melee',
+                    attacks: [atk('greataxe', 6, '2d12', 4), atk('gore', 6, '2d8', 4, { rush: { min: 2, dice: '2d8', dc: 14, push: 2 } })], extraAttacks: 1, traits: ['reckless'] },
+    buletteBoss:  { name: 'Панцирница', cr: 5, boss: true, emblem: 'bulette', size: 'L', ac: 17, hp: 94, speed: 8, stats: { str: 19, dex: 11, con: 21, int: 2, wis: 10, cha: 5 }, role: 'melee',
+                    attacks: [atk('bite', 7, '4d12', 4)],
+                    specials: [{ id: 'deadlyLeap', name: 'Смертельный прыжок', icon: '⤒', kind: 'leap', target: 'cell', range: 6, dc: 16, dice: '3d6+4', moveCost: 3 }] },
+    dragonBoss:   { name: 'Молодой белый дракон', cr: 6, boss: true, emblem: 'dragon', size: 'L', ac: 17, hp: 133, speed: 8, stats: { str: 18, dex: 10, con: 18, int: 6, wis: 11, cha: 12 }, role: 'melee',
+                    saves: ['dex', 'con', 'wis', 'cha'], immune: ['cold'],
+                    attacks: [atk('bite', 7, '2d10', 4, { reach: 2, extra: { dice: '1d8', dmg: 'cold' } }), atk('claw', 7, '2d6', 4)], extraAttacks: 2,
+                    specials: [{ id: 'coldBreath', name: 'Холодное дыхание', icon: '❄', kind: 'area', target: 'dir', shape: 'cone', size: 6, save: 'con', dc: 15, dice: '10d8', dmg: 'cold', half: true, recharge: 5 }] },
     troll:        { name: 'Тролль', cr: 5, boss: true, emblem: 'troll', size: 'L', ac: 15, hp: 84, speed: 6, stats: { str: 18, dex: 13, con: 20, int: 7, wis: 9, cha: 7 }, role: 'melee',
                     attacks: [atk('claw', 7, '2d6', 4)], extraAttacks: 2, traits: ['regeneration'] },
   });
@@ -820,8 +880,10 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
     1: ['hobgoblin', 'hobgoblin', 'goblin', 'goblin', 'goblin', 'goblinArcher', 'goblinArcher'],
     2: ['bugbear', 'bugbear', 'bugbear', 'goblin', 'goblin', 'goblinArcher', 'goblinArcher'],
     3: ['veteran', 'veteran', 'hobgoblin', 'hobgoblin', 'goblinArcher', 'goblinArcher', 'goblinArcher'],
-    4: ['minotaur', 'veteran', 'veteran', 'gnoll', 'gnoll', 'goblinArcher', 'goblinArcher'],
-    5: ['hillGiant', 'hillGiant', 'veteran', 'veteran', 'gnoll', 'goblinArcher', 'goblinArcher'],
+    // большие чудовища (2×2, 3×3) застревают на тесных картах, поэтому в обычных боях — средние;
+    // крупных врагов можно выбрать отдельно («Противники» в меню боя)
+    4: ['wight', 'veteran', 'veteran', 'gnoll', 'gnoll', 'orc', 'goblinArcher', 'goblinArcher'],
+    5: ['wight', 'hellHound', 'hellHound', 'veteran', 'gnoll', 'goblinArcher', 'goblinArcher'],
   };
 
   // Подкрепление на больших картах (больше 100 клеток): на открытом поле отряд успевает
@@ -832,6 +894,21 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
     3: ['gnoll'],
     4: ['orc'],
     5: ['gnoll'],
+  };
+
+  /* ---------- готовые наборы врагов для свободного боя ---------- */
+  // lvl — для какого уровня отряда набор примерно «трудный»
+  DND.FOE_SETS = {
+    wolves:   { name: 'Волчья стая', lvl: 2, list: ['direWolf', 'wolf', 'wolf', 'wolf', 'wolf'] },
+    spiders:  { name: 'Паучье гнездо', lvl: 2, list: ['giantSpider', 'giantSpider', 'kobold', 'kobold', 'kobold'] },
+    undead:   { name: 'Упыри и умертвие', lvl: 3, list: ['wight', 'ghoul', 'ghoul', 'ghoul'] },
+    ankheg:   { name: 'Анхеги', lvl: 3, list: ['ankheg', 'ankheg', 'kobold', 'kobold'] },
+    owlbear:  { name: 'Совомед-людоед', lvl: 3, list: ['owlbearBoss', 'wolf', 'wolf'] },
+    minotaur: { name: 'Страж лабиринта', lvl: 4, list: ['minotaurBoss', 'gnoll', 'gnoll', 'goblinArcher'] },
+    fireIce:  { name: 'Огонь и лёд', lvl: 4, list: ['hellHound', 'hellHound', 'winterWolf'] },
+    giant:    { name: 'Холмовой великан', lvl: 5, list: ['hillGiant', 'ogre', 'goblinArcher', 'goblinArcher'] },
+    bulette:  { name: 'Панцирница', lvl: 5, list: ['buletteBoss', 'ankheg'] },
+    dragon:   { name: 'Молодой белый дракон', lvl: 5, list: ['dragonBoss', 'winterWolf', 'kobold', 'kobold', 'kobold'] },
   };
 
   /* ---------- отряд по умолчанию ---------- */
@@ -926,6 +1003,40 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
         'A.^^..~~..*..B',
       ]),
     },
+    // --- логова: просторные арены для больших чудовищ и боссов ---
+    lair: {
+      name: 'Логово', theme: 'cave', arena: true, desc: '14×12. Пещера с широким залом: есть где развернуться крупному зверю. Каменные столбы — укрытие от стрел.',
+      grid: mirrorHalf([
+        'AA...##....rBB',
+        'AA..........BB',
+        'A...^^...#...B',
+        'A...^^...#...B',
+        '..r...........',
+        '.......r......',
+      ]),
+    },
+    giantHall: {
+      name: 'Чертог великана', theme: 'stone', arena: true, desc: '16×12. Огромный зал с колоннами и помостами: великан пройдёт, а стрелкам есть где укрыться.',
+      grid: mirrorHalf([
+        'AA....#..#....BB',
+        'AA............BB',
+        'A..b...^^...#..B',
+        'A..b...^^...r..B',
+        '................',
+        '....r...........',
+      ]),
+    },
+    icePass: {
+      name: 'Ледяной перевал', theme: 'cave', arena: true, desc: '16×12. Открытый перевал: наледь (мелководье) замедляет, на скалах сверху удобно стрелять.',
+      grid: mirrorHalf([
+        'AA..^^......~~BB',
+        'AA..^^.......~BB',
+        'A......T....#..B',
+        'A..~~......**#.B',
+        '....~~..........',
+        '.*..............',
+      ]),
+    },
   };
 
   /* ---------- генератор случайной симметричной карты ---------- */
@@ -985,6 +1096,26 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
     return reachB >= h - 1;
   }
 
+  // Пройдёт ли существо размером sz×sz от зоны красных до синих (нужно для больших чудовищ)
+  function validateFor(grid, sz) {
+    if (!sz || sz <= 1) return true;
+    const h = grid.length, w = grid[0].length;
+    const okCell = (x, y) => x >= 0 && y >= 0 && x < w && y < h && TERRAIN[grid[y][x]].move;
+    const fits = (x, y) => { for (let j = 0; j < sz; j++) for (let i = 0; i < sz; i++) if (!okCell(x + i, y + j)) return false; return true; };
+    const touches = (x, y, ch, r) => { for (let j = -r; j < sz + r; j++) for (let i = -r; i < sz + r; i++) { const xx = x + i, yy = y + j; if (xx >= 0 && yy >= 0 && xx < w && yy < h && grid[yy][xx] === ch) return true; } return false; };
+    const seen = new Set(), q = [];
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (fits(x, y) && touches(x, y, 'B', 1)) { seen.add(x + ',' + y); q.push([x, y]); }
+    while (q.length) {
+      const [x, y] = q.shift();
+      if (touches(x, y, 'A', 1)) return true;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = x + dx, ny = y + dy, k = nx + ',' + ny;
+        if (!seen.has(k) && fits(nx, ny)) { seen.add(k); q.push([nx, ny]); }
+      }
+    }
+    return false;
+  }
+
   // Готовая карта по выбору: id ручной карты или { random: true, seed, w, h, theme }
   function resolveMap(m) {
     if (m && typeof m === 'object' && m.random) return generateMap(m.seed || 1, m.w || 12, m.h || 12, m.theme);
@@ -1018,7 +1149,7 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
     return out;
   }
 
-  Object.assign(DND, { TERRAIN, MAPS, THEMES, generateMap, validateMap, resolveMap, deploy });
+  Object.assign(DND, { TERRAIN, MAPS, THEMES, generateMap, validateMap, validateFor, resolveMap, deploy });
   if (typeof module !== 'undefined' && module.exports) module.exports = DND;
 })(typeof window !== 'undefined' ? window : globalThis);
 
@@ -1222,6 +1353,7 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
     dash:      { name: 'Рывок', icon: '»', cost: 'action', kind: 'dash', target: 'none', desc: 'Действие: ещё столько же движения.' },
     disengage: { name: 'Отход', icon: '↶', cost: 'action', kind: 'disengage', target: 'none', desc: 'Действие: до конца хода уход от врагов не провоцирует атак.' },
     dodge:     { name: 'Уклонение', icon: '⛉', cost: 'action', kind: 'dodge', target: 'none', desc: 'Действие: до вашего хода атаки по вам с помехой, спасброски Ловкости с преимуществом.' },
+    escape:    { name: 'Вырваться', icon: '⛓', cost: 'action', kind: 'escape', target: 'none', hiddenUnless: ['grappled', 'restrained'], desc: 'Действие: проверка Силы (или Ловкости против захвата) против СЛ — освободиться из захвата или паутины.' },
     help:      { name: 'Помочь', icon: '☝', cost: 'action', kind: 'help', target: 'downedAlly', range: 1, desc: 'Действие: поднять соседнего упавшего союзника (1 ОЗ).' },
     cunningDash:      { name: 'Хитрый рывок', icon: '»', cost: 'bonus', kind: 'dash', target: 'none', desc: 'Хитрое действие: Рывок бонусным действием.' },
     cunningDisengage: { name: 'Хитрый отход', icon: '↶', cost: 'bonus', kind: 'disengage', target: 'none', desc: 'Хитрое действие: Отход бонусным действием.' },
@@ -1493,39 +1625,81 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
     }
     unit.ac += acItems;
     // общие действия
-    ['dash', 'disengage', 'dodge', 'help'].forEach(common);
+    ['dash', 'disengage', 'dodge', 'help', 'escape'].forEach(common);
     return unit;
   }
 
   /* ---------- собрать монстра ---------- */
+  // описание особого эффекта атаки — для подсказки и карточки существа
+  function riderText(r) {
+    if (!r) return '';
+    switch (r.type) {
+      case 'prone': return ` Цель: спасбросок Силы СЛ ${r.dc}, иначе сбита с ног.`;
+      case 'poison': return ` Яд: спасбросок Телосложения СЛ ${r.dc}, ${kd(r.dice)} урона ядом (половина при успехе).`;
+      case 'paralyze': return ` Паралич: спасбросок Телосложения СЛ ${r.dc}, иначе парализован (повтор в конце каждого своего хода). Эльфам не страшно.`;
+      case 'grapple': return ` Хватает цель (вырваться: СЛ ${r.dc}). Схваченную кусает с преимуществом.`;
+      case 'restrain': return ` Опутывает: цель не двигается, атакует с помехой, по ней — с преимуществом. Вырваться: Сила СЛ ${r.dc}.`;
+      case 'drain': return ` Спасбросок Телосложения СЛ ${r.dc}, иначе максимум ОЗ уменьшается на нанесённый урон.`;
+    }
+    return '';
+  }
+  const STAT_GEN = { str: 'Силы', dex: 'Ловкости', con: 'Телосложения', int: 'Интеллекта', wis: 'Мудрости', cha: 'Харизмы' };
+  const kd = (d) => String(d).replace(/(\d)d(\d)/g, '$1к$2');
+  const TRAIT_RU = {
+    packTactics: 'Тактика стаи: атакует с преимуществом, если рядом с целью стоит его союзник.',
+    reckless: 'Безрассудство: в свой ход бьёт с преимуществом, но и по нему до следующего хода бьют с преимуществом.',
+    nimbleEscape: 'Проворный побег: отход или засада бонусным действием.',
+    martialAdvantage: 'Воинское превосходство: раз в ход +2к6 урона, если рядом с целью его союзник.',
+    regeneration: 'Регенерация: +10 ОЗ в начале хода, если с прошлого хода не получал урон огнём или кислотой.',
+  };
+  const SIZE_RU = { S: 'маленький', M: 'средний', L: 'большой (2×2 клетки)', H: 'огромный (3×3 клетки)' };
   function buildMonster(key) {
     const m = MONSTERS[key];
     const unit = {
       kind: 'monster', tpl: key, name: m.name, emblem: m.emblem, size: m.size || 'M', level: 0,
-      stats: Object.assign({}, m.stats), prof: m.cr >= 5 ? 3 : 2, maxHp: m.hp, ac: m.ac, speed: m.speed, saves: [],
-      resist: [], traits: {}, res: { slots: [0, 0, 0, 0], charges: {} }, abil: {}, order: [], warnings: [],
+      stats: Object.assign({}, m.stats), prof: m.cr >= 5 ? 3 : 2, maxHp: m.hp, ac: m.ac, speed: m.speed, saves: (m.saves || []).slice(),
+      resist: (m.resist || []).slice(), immune: (m.immune || []).slice(), traits: {}, res: { slots: [0, 0, 0, 0], charges: {}, recharge: {} }, abil: {}, order: [], warnings: [],
       critRange: 20, extraAttacks: m.extraAttacks || 0, sneakDice: 0, bonusActions: 1, role: m.role, features: [], cr: m.cr,
     };
     for (const t of m.traits || []) unit.traits[t] = true;
     if (m.boss) { unit.boss = true; unit.features.push('Босс'); }
-    if (unit.traits.regeneration) unit.features.push('Регенерация: +10 ОЗ в начале хода, если с прошлого хода не получал урон огнём или кислотой');
+    if (unit.size === 'L' || unit.size === 'H') unit.features.push('Размер: ' + SIZE_RU[unit.size]);
+    for (const t of m.traits || []) if (TRAIT_RU[t] && t !== 'martialAdvantage' && t !== 'regeneration') unit.features.push(TRAIT_RU[t]);
+    if (unit.traits.regeneration) unit.features.push(TRAIT_RU.regeneration);
+    if (unit.immune.length) unit.features.push('Иммунитет: ' + unit.immune.map((d) => DND.DMG_RU[d]).join(', '));
+    if (unit.resist.length) unit.features.push('Сопротивление: ' + unit.resist.map((d) => DND.DMG_RU[d]).join(', '));
     const put = (ab) => { unit.abil[ab.id] = ab; unit.order.push(ab.id); };
     m.attacks.forEach((a, i) => {
       const w = WEAPONS[a.w];
-      const ranged = !!(w.ranged || (w.thrown && i > 0));
-      put({
-        id: 'm' + i, name: (ranged && w.thrown ? 'Метнуть: ' : '') + w.name, icon: ranged ? (w.thrown ? '➹' : '➶') : w.dmg === 'bludgeoning' ? '⚒' : '⚔',
-        cost: 'attack', kind: 'attack', atk: 'weapon', target: 'enemy', weapon: a.w, ranged,
-        range: ranged ? (w.ranged || w.thrown) : (w.reach || 1), reach: ranged ? 0 : (w.reach || 1),
-        dice: a.dice, dmg: w.dmg, toHit: a.toHit, dmgMod: a.dmgMod, finesse: !!w.finesse, light: !!w.light, heavy: false, proficient: true,
-        desc: `Атака ${fmt(a.toHit)}, урон ${a.dice}${fmt(a.dmgMod)}.`,
-      });
+      const ranged = a.ranged != null ? a.ranged : !!(w.ranged || (w.thrown && i > 0));
+      const reach = a.reach || w.reach || 1;
+      const ab = {
+        id: 'm' + i, name: a.name || (ranged && w.thrown ? 'Метнуть: ' : '') + w.name, icon: a.icon || (ranged ? (w.thrown ? '➹' : '➶') : w.dmg === 'bludgeoning' ? '⚒' : '⚔'),
+        cost: a.cost || 'attack', kind: 'attack', atk: 'weapon', target: 'enemy', weapon: a.w, ranged,
+        range: a.range || (ranged ? (w.ranged || w.thrown) : reach), reach: ranged ? 0 : reach,
+        dice: a.dice, dmg: a.dmg || w.dmg, toHit: a.toHit, dmgMod: a.dmgMod, finesse: !!w.finesse, light: !!w.light, heavy: false, proficient: true,
+        extra: a.extra, rider: a.rider, rush: a.rush, advIfGrappled: a.advIfGrappled, recharge: a.recharge,
+      };
+      ab.desc = (a.dice ? `Атака ${fmt(a.toHit)}, урон ${kd(a.dice)}${fmt(a.dmgMod)} (${DND.DMG_RU[ab.dmg]})${a.extra ? ` + ${kd(a.extra.dice)} (${DND.DMG_RU[a.extra.dmg]})` : ''}${reach > 1 && !ranged ? `, досягаемость ${reach} кл.` : ''}.` : `Дальняя атака ${fmt(a.toHit)}, дистанция ${ab.range} кл.`) + riderText(a.rider) +
+        (a.rush ? ` Атака в броске: если перед ударом прошёл ${a.rush.min}+ кл., +${kd(a.rush.dice)} урона и спасбросок Силы СЛ ${a.rush.dc}, иначе отброшен и сбит с ног.` : '') +
+        (a.recharge ? ` Перезарядка ${a.recharge}${a.recharge < 6 ? '–6' : ''}.` : '') + (ab.cost === 'action' && m.extraAttacks ? ' Отдельное действие, не входит в мультиатаку.' : '');
+      if (a.recharge) unit.res.recharge[ab.id] = true;
+      put(ab);
+      if (a.rider || a.rush || a.recharge) unit.features.push(`${ab.name}: ${ab.desc}`);
+    });
+    (m.specials || []).forEach((sp) => {
+      const ab = Object.assign({ cost: 'action' }, sp);
+      if (ab.kind === 'area') ab.desc = `${ab.shape === 'cone' ? 'Конус' : 'Линия'} ${ab.size} кл.: спасбросок ${STAT_GEN[ab.save]} СЛ ${ab.dc}, ${kd(ab.dice)} урона (${DND.DMG_RU[ab.dmg]}), при успехе половина. Перезарядка ${ab.recharge}${ab.recharge < 6 ? '–6' : ''}.${ab.notWhileGrappling ? ' Нельзя, пока держит добычу.' : ''}`;
+      if (ab.kind === 'leap') ab.desc = `Прыгает до ${ab.range} кл. и приземляется на врагов: спасбросок Силы или Ловкости СЛ ${ab.dc}, иначе сбиты с ног и получают 2 × ${kd(ab.dice)} урона (половина при успехе). Тратит ${ab.moveCost} кл. перемещения.`;
+      if (ab.recharge) unit.res.recharge[ab.id] = true;
+      put(ab);
+      unit.features.push(`${ab.name}: ${ab.desc}`);
     });
     if (unit.traits.nimbleEscape) { put(Object.assign({ id: 'nimbleDisengage' }, COMMON.nimbleDisengage)); put(Object.assign({ id: 'nimbleHide' }, COMMON.nimbleHide)); }
     if (unit.traits.aggressive) put(Object.assign({ id: 'aggressive' }, COMMON.aggressive));
-    if (unit.traits.martialAdvantage) unit.features.push('Воинское превосходство: раз в ход +2к6, если рядом с целью союзник');
-    if (unit.extraAttacks) unit.features.push('Мультиатака: два удара');
-    ['dash', 'disengage', 'dodge'].forEach((id) => put(Object.assign({ id }, COMMON[id])));
+    if (unit.traits.martialAdvantage) unit.features.push(TRAIT_RU.martialAdvantage);
+    if (unit.extraAttacks) unit.features.push(`Мультиатака: ${unit.extraAttacks + 1} удара за ход`);
+    ['dash', 'disengage', 'dodge', 'escape'].forEach((id) => put(Object.assign({ id }, COMMON[id])));
     return unit;
   }
 
@@ -1550,16 +1724,27 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
   const DND = root.DND && root.DND.buildCharacter ? root.DND : require('./builder');
   if (!DND.TERRAIN) require('./maps');
   const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
-  const SIZE_RANK = { S: 1, M: 2, L: 3 };
+  const SIZE_RANK = { S: 1, M: 2, L: 3, H: 4 };
   const EFFECT_RU = {
     dodge: 'Уклонение', disengaged: 'Отход', hidden: 'Спрятан', guided: 'Подсвечен', slowed: 'Замедлен', blessed: 'Благословлён',
     shieldOfFaith: 'Щит веры (+2 КД)', shieldSpell: 'Щит (+5 КД)', faerieFire: 'Огонь фей', paralyzed: 'Парализован',
     spiritGuardians: 'Духовные стражи', spiritualWeapon: 'Духовное оружие', noReaction: 'Без реакции',
+    prone: 'Сбит с ног', restrained: 'Опутан', grappled: 'Схвачен', reckless: 'Безрассудство',
   };
 
   /* ---------- утилиты ---------- */
   const mod = (v) => Math.floor((v - 10) / 2);
-  const cheb = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
+  // Размер на поле: маленькие и средние — 1 клетка, большие — 2×2, огромные — 3×3.
+  // x, y существа — его левая верхняя клетка. Расстояние — между ближайшими клетками.
+  const szOf = (u) => (u && u.sz) || 1;
+  const cheb = (a, b) => {
+    const as = a.sz || 1, bs = b.sz || 1;
+    if (as === 1 && bs === 1) return Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
+    const dx = Math.max(0, a.x - (b.x + bs - 1), b.x - (a.x + as - 1)), dy = Math.max(0, a.y - (b.y + bs - 1), b.y - (a.y + as - 1));
+    return Math.max(dx, dy);
+  };
+  const covers = (u, x, y) => x >= u.x && y >= u.y && x < u.x + szOf(u) && y < u.y + szOf(u);
+  function cellsOf(u, pos) { const p = pos || u, n = szOf(u), out = []; for (let dy = 0; dy < n; dy++) for (let dx = 0; dx < n; dx++) out.push({ x: p.x + dx, y: p.y + dy }); return out; }
   const inBounds = (s, x, y) => x >= 0 && y >= 0 && x < s.w && y < s.h;
   // --- местность
   const terrainAt = (s, x, y) => (inBounds(s, x, y) ? DND.TERRAIN[s.grid[y][x]] : null);
@@ -1575,7 +1760,7 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
 
   const unitById = (s, id) => s.units.find((u) => u.id === id) || null;
   const current = (s) => unitById(s, s.order[s.turnIdx]);
-  const unitAt = (s, x, y, except) => s.units.find((u) => !u.dead && u.x === x && u.y === y && u !== except) || null;
+  const unitAt = (s, x, y, except) => s.units.find((u) => !u.dead && u !== except && covers(u, x, y)) || null;
   const conscious = (u) => !!u && !u.dead && !u.downed;
   const hostile = (a, b) => a.team !== b.team;
   const hasEffect = (u, id) => u.effects.some((e) => e.id === id);
@@ -1583,8 +1768,9 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
   function addEffect(u, eff) { u.effects = u.effects.filter((e) => e.id !== eff.id); u.effects.push(eff); }
   function removeEffect(u, id) { u.effects = u.effects.filter((e) => e.id !== id); }
   const incapacitated = (u) => !conscious(u) || hasEffect(u, 'paralyzed');
+  const immobile = (u) => hasEffect(u, 'grappled') || hasEffect(u, 'restrained');
   const enemiesAdjacent = (s, u, pos) => s.units.filter((o) => !incapacitated(o) && hostile(o, u) && cheb(o, pos || u) <= 1);
-  const nextToObstacle = (s, p) => DIRS.some(([dx, dy]) => givesCover(s, p.x + dx, p.y + dy));
+  const nextToObstacle = (s, p) => (p.sz || 1) === 1 && DIRS.some(([dx, dy]) => givesCover(s, p.x + dx, p.y + dy));
   const canHideAt = (s, p) => nextToObstacle(s, p) || !!(terrainAt(s, p.x, p.y) || {}).hide || !!(p.traits && p.traits.hideAnywhere);
   // проходимость и цена клетки с учётом предметов (кольцо хождения по воде, свободы действий)
   const blocksMoveFor = (s, u, x, y) => { const t = terrainAt(s, x, y); if (!t) return true; if (t.id === 'deep' && u.traits.waterWalk) return false; return !t.move; };
@@ -1623,7 +1809,14 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
   const avgFull = (str) => avgDice(str) + parseDice(str).b;
 
   /* ---------- видимость, укрытие, области ---------- */
+  // видимость с учётом размера: большое существо видно, если видна хотя бы одна его клетка
   function hasLOS(s, a, b) {
+    const as = a.sz || 1, bs = b.sz || 1;
+    if (as === 1 && bs === 1) return losCells(s, a, b);
+    for (const p of cellsOf(a)) for (const q of cellsOf(b)) if (losCells(s, p, q)) return true;
+    return false;
+  }
+  function losCells(s, a, b) {
     const steps = Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y)) * 8;
     for (let i = 1; i < steps; i++) {
       const t = i / steps;
@@ -1634,7 +1827,7 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
     return true;
   }
   function coverBonus(s, from, tgt) {
-    if (cheb(from, tgt) <= 1) return 0;
+    if (cheb(from, tgt) <= 1 || szOf(tgt) > 1) return 0; // большое существо за ящиком не спрячешь
     const vx = from.x - tgt.x, vy = from.y - tgt.y, vl = Math.hypot(vx, vy);
     for (const [dx, dy] of DIRS) {
       if (!givesCover(s, tgt.x + dx, tgt.y + dy)) continue;
@@ -1702,12 +1895,13 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
   function saveContext(u, stat, magic) {
     const autoFail = (!conscious(u) || hasEffect(u, 'paralyzed')) && (stat === 'str' || stat === 'dex');
     const adv = (stat === 'dex' && hasEffect(u, 'dodge')) || (u.traits.gnomeCunning && magic && ['int', 'wis', 'cha'].includes(stat));
-    return { autoFail, adv };
+    const dis = stat === 'dex' && hasEffect(u, 'restrained');
+    return { autoFail, adv: adv && !dis, dis: dis && !adv };
   }
   function savingThrow(s, u, stat, dc, magic) {
     const c = saveContext(u, stat, magic);
     if (c.autoFail) return { success: false, text: `${u.name}: спасбросок (${DND.STAT_RU[stat]}) — автопровал` };
-    const r = d20(s, u, c.adv, false);
+    const r = d20(s, u, c.adv, c.dis);
     const total = r.nat + saveMod(u, stat) + r.bless;
     const success = total >= dc;
     return { success, text: `${u.name}: спасбросок (${DND.STAT_RU[stat]}) — ${r.txt} ${fmtB(saveMod(u, stat)) || '+0'} = ${total} против СЛ ${dc} — ${success ? 'успех' : 'провал'}` };
@@ -1718,6 +1912,7 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
     const m = saveMod(u, stat) + (hasEffect(u, 'blessed') ? 2.5 : 0);
     let p = Math.min(1, Math.max(0, (21 - (dc - m)) / 20));
     if (c.adv) p = 1 - (1 - p) ** 2;
+    if (c.dis) p = p * p;
     return p;
   }
 
@@ -1741,6 +1936,11 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
   function applyDamage(s, tgt, amount, crit, ev, type, src) {
     if (tgt.dead) return;
     let resisted = false;
+    if (type && tgt.immune && tgt.immune.includes(type)) {
+      ev.push({ t: 'float', unit: tgt.id, text: 'Иммунитет', color: 'miss' });
+      log(ev, `${tgt.name}: иммунитет (${DMG(type)}) — урона нет.`, 'info');
+      return;
+    }
     if (type && tgt.resist.includes(type)) { amount = Math.floor(amount / 2); resisted = true; }
     removeEffect(tgt, 'hidden');
     if (tgt.downed) {
@@ -1812,6 +2012,15 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
     if (ab.advVsMetal && tgt.metalArmor) adv.push('цель в металлическом доспехе');
     if (hasEffect(tgt, 'dodge') && !incapacitated(tgt)) dis.push('цель уклоняется');
     if (ab.ranged && enemiesAdjacent(s, att).length > 0) dis.push('дальняя атака, когда рядом враг');
+    // состояния и приёмы чудовищ
+    if (att.traits.packTactics && s.units.some((o) => o !== att && o.team === att.team && !incapacitated(o) && cheb(o, tgt) <= 1)) adv.push('тактика стаи');
+    if (hasEffect(tgt, 'prone')) { if (!ab.ranged && cheb(att, tgt) <= 1) adv.push('цель сбита с ног'); else dis.push('цель лежит — издалека попасть труднее'); }
+    if (hasEffect(att, 'prone')) dis.push('атакующий лежит');
+    if (hasEffect(tgt, 'restrained')) adv.push('цель опутана');
+    if (hasEffect(att, 'restrained')) dis.push('атакующий опутан');
+    if (ab.advIfGrappled && (getEffect(tgt, 'grappled') || {}).src === att.id) adv.push('цель в захвате');
+    if (hasEffect(att, 'reckless') && !ab.ranged) adv.push('безрассудная атака');
+    if (hasEffect(tgt, 'reckless')) adv.push('цель атакует безрассудно и открывается');
     if (att.size === 'S' && ab.heavy) dis.push('маленький размер и тяжёлое оружие');
     if (tgt.traits.displacement && !tgt.dispBroken && !incapacitated(tgt)) dis.push('Плащ смещения сбивает прицел');
     if (opts && opts.reaction && tgt.traits.oaDis) dis.push('Сапоги скорости');
@@ -1869,8 +2078,14 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
       log(ev, `${head} ${rollTxt} — ${r.nat === 1 ? 'критический промах' : 'промах'}.`, 'miss');
       return { hit: false };
     }
+    if (!ab.dice) { // атака без урона (паутина)
+      log(ev, `${head} ${rollTxt} — попадание.`, 'hit');
+      if (ab.rider && !tgt.dead) applyRider(s, att, tgt, ab, ab.rider, ev, 0, crit);
+      return { hit: true, crit, dmg: 0 };
+    }
     const dr = roll(s, ab.dice, crit, ab.dmgMod || 0, { gwf: ab.gwf });
     let dmg = dr.total, extra = '';
+    if (ab.rush && att.movedThisTurn >= ab.rush.min) { const cr = roll(s, ab.rush.dice, crit); dmg += cr.total; extra += ` + атака в броске ${cr.text}`; }
     if (crit && att.traits.savage && ab.atk === 'weapon' && !ab.ranged) {
       const sv = roll(s, '1d' + parseDice(ab.dice).s, false); dmg += sv.total; extra += ` + свирепая атака ${sv.text}`;
     }
@@ -1889,6 +2104,12 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
       applyDamage(s, tgt, xr.total, false, ev, ab.extra.dmg, att);
     }
     if (ab.onHit && !tgt.dead) applyOnHit(s, att, tgt, ab.onHit, ev);
+    if (ab.rider && !tgt.dead) applyRider(s, att, tgt, ab, ab.rider, ev, dmg, crit);
+    if (ab.rush && att.movedThisTurn >= ab.rush.min && !tgt.dead && !tgt.downed) {
+      const sv = savingThrow(s, tgt, 'str', ab.rush.dc, false);
+      log(ev, `Атака в броске! ${sv.text}${sv.success ? '.' : ' — отброшен и сбит с ног.'}`, sv.success ? 'miss' : 'hit');
+      if (!sv.success) { pushUnit(s, tgt, att, ab.rush.push || 2, ev); knockProne(s, tgt, ev); }
+    }
     return { hit: true, crit, dmg };
   }
   function lowestSlot(u, lvl) { for (let i = Math.max(1, lvl); i <= 3; i++) if (u.res.slots[i] > 0) return i; return null; }
@@ -1901,6 +2122,65 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
     log(ev, `⟲ ${u.name} реакцией накладывает Щит (+5 КД, ячейка ${sl} круга).`, 'info');
     return true;
   }
+  /* ---------- особые приёмы чудовищ при попадании ---------- */
+  const sizeRank = (u) => SIZE_RANK[u.size] || 2;
+  function knockProne(s, u, ev) {
+    if (u.dead || u.downed || hasEffect(u, 'prone')) return;
+    addEffect(u, { id: 'prone' });
+    ev.push({ t: 'float', unit: u.id, text: 'Сбит с ног', color: 'info' });
+  }
+  function applyRider(s, att, tgt, ab, r, ev, dmg, crit) {
+    if (tgt.dead) return;
+    if (r.type === 'prone') { // волки: спасбросок Силы или упасть
+      if (tgt.downed || hasEffect(tgt, 'prone')) return;
+      if (r.maxSize && sizeRank(tgt) > SIZE_RANK[r.maxSize]) return;
+      const sv = savingThrow(s, tgt, r.save || 'str', r.dc, false);
+      log(ev, `${ab.name}: ${sv.text}${sv.success ? '.' : ' — сбит с ног.'}`, sv.success ? 'miss' : 'hit');
+      if (!sv.success) knockProne(s, tgt, ev);
+    } else if (r.type === 'poison') { // гигантский паук: яд со спасброском
+      const sv = savingThrow(s, tgt, r.save || 'con', r.dc, false);
+      const pr = roll(s, r.dice, false);
+      const d = sv.success ? Math.floor(pr.total / 2) : pr.total;
+      log(ev, `Яд. ${sv.text}. Урон ${pr.label}: ${pr.text}${sv.success ? ', половина' : ''} → ${d} (${DMG(r.dmg || 'poison')}).`, sv.success ? 'miss' : 'hit');
+      if (d) applyDamage(s, tgt, d, false, ev, r.dmg || 'poison', att);
+    } else if (r.type === 'paralyze') { // упырь: паралич, повторный спасбросок в конце каждого хода
+      if (tgt.downed || hasEffect(tgt, 'paralyzed')) return;
+      if (r.notElf && tgt.race === 'elf') { log(ev, `${tgt.name}: эльфов паралич упыря не берёт.`, 'info'); return; }
+      if (tgt.traits.freeAction) { log(ev, `${tgt.name}: Кольцо свободы действий — паралич не действует.`, 'info'); return; }
+      const sv = savingThrow(s, tgt, 'con', r.dc, false);
+      log(ev, `${ab.name}: ${sv.text}${sv.success ? '.' : ' — парализован! Атаки вплотную по нему — критические.'}`, sv.success ? 'miss' : 'bad');
+      if (!sv.success) { addEffect(tgt, { id: 'paralyzed', src: att.id, saveEnd: { stat: 'con', dc: r.dc } }); ev.push({ t: 'float', unit: tgt.id, text: 'Парализован', color: 'info' }); }
+    } else if (r.type === 'grapple') { // анхег: схватил челюстями
+      if (tgt.downed || hasEffect(tgt, 'grappled') || sizeRank(tgt) > SIZE_RANK.L) return;
+      addEffect(tgt, { id: 'grappled', src: att.id, dc: r.dc });
+      tgt.move = 0;
+      ev.push({ t: 'float', unit: tgt.id, text: 'Схвачен', color: 'info' });
+      log(ev, `${tgt.name} схвачен (вырваться: действие, проверка Силы или Ловкости против СЛ ${r.dc}).`, 'bad');
+    } else if (r.type === 'restrain') { // паутина
+      if (tgt.downed || hasEffect(tgt, 'restrained')) return;
+      if (tgt.traits.freeAction) { log(ev, `${tgt.name}: Кольцо свободы действий — паутина соскальзывает.`, 'info'); return; }
+      addEffect(tgt, { id: 'restrained', src: att.id, dc: r.dc, stat: 'str' });
+      tgt.move = 0;
+      ev.push({ t: 'float', unit: tgt.id, text: 'Опутан', color: 'info' });
+      log(ev, `${tgt.name} опутан паутиной: не может двигаться, атакует с помехой, по нему — с преимуществом. Вырваться: действие, проверка Силы СЛ ${r.dc}.`, 'bad');
+    } else if (r.type === 'drain') { // умертвие: уменьшает максимум здоровья
+      if (!dmg || tgt.downed) return;
+      const sv = savingThrow(s, tgt, 'con', r.dc, false);
+      if (sv.success) { log(ev, `Вытягивание жизни. ${sv.text}.`, 'miss'); return; }
+      tgt.maxHp = Math.max(0, tgt.maxHp - dmg); tgt.hp = Math.min(tgt.hp, tgt.maxHp);
+      log(ev, `Вытягивание жизни. ${sv.text} — максимум здоровья ${tgt.name} падает на ${dmg} (до конца боя).`, 'bad');
+      ev.push({ t: 'float', unit: tgt.id, text: '−' + dmg + ' макс. ОЗ', color: 'bad' });
+      if (tgt.maxHp <= 0) killUnit(s, tgt, ev);
+    }
+  }
+  // Захват держится, пока держащий рядом и в силах держать
+  function checkHolds(s) {
+    for (const u of s.units) {
+      if (u.dead) continue;
+      const g = getEffect(u, 'grappled');
+      if (g) { const src = unitById(s, g.src); if (!src || incapacitated(src) || cheb(src, u) > 1) removeEffect(u, 'grappled'); }
+    }
+  }
   function applyOnHit(s, src, tgt, id, ev) {
     if (id === 'slowed') { addEffect(tgt, { id: 'slowed', src: src.id, expires: { at: 'turnStart', unit: src.id, skip: 0 } }); log(ev, `${tgt.name} замедлен (−2 клетки).`); }
     if (id === 'guided') { addEffect(tgt, { id: 'guided', src: src.id, expires: { at: 'turnEnd', unit: src.id, skip: 1 } }); log(ev, `${tgt.name} светится — следующая атака по нему с преимуществом.`); }
@@ -1908,10 +2188,16 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
   }
 
   /* ---------- области ---------- */
+  // Конус и линию большое существо выпускает из своей клетки, ближайшей к прицелу
+  function areaOrigin(u, aim) {
+    const n = szOf(u); if (n === 1) return { x: u.x, y: u.y };
+    return { x: Math.max(u.x, Math.min(u.x + n - 1, aim.x)), y: Math.max(u.y, Math.min(u.y + n - 1, aim.y)) };
+  }
   function areaTargets(s, u, ab, aim) {
-    const cells = areaCells(s, ab, u, aim);
+    let cells = areaCells(s, ab, ab.shape === 'sphere' ? u : areaOrigin(u, aim), aim);
+    if (ab.shape !== 'sphere' && szOf(u) > 1) cells = cells.filter((c) => !covers(u, c.x, c.y));
     const set = {}; cells.forEach((c) => (set[ck(c.x, c.y)] = 1));
-    let targets = s.units.filter((o) => !o.dead && set[ck(o.x, o.y)] && (o !== u || ab.shape === 'sphere'));
+    let targets = s.units.filter((o) => !o.dead && cellsOf(o).some((c) => set[ck(c.x, c.y)]) && (o !== u || ab.shape === 'sphere'));
     let protectedIds = [];
     if (u.traits.sculpt && ab.evocation) {
       const allies = targets.filter((o) => o.team === u.team).slice(0, 1 + ab.level);
@@ -1941,12 +2227,20 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
     pushes.sort((a, b) => cheb(b, u) - cheb(a, u)).forEach((t) => pushUnit(s, t, u, ab.push, ev));
   }
   const DND_EFFECT = (id) => EFFECT_RU[id] || id;
+  // свободно ли место под существо (все клетки проходимы и никем не заняты)
+  function fitsAt(s, u, x, y) {
+    for (const c of cellsOf(u, { x, y })) if (blocksMoveFor(s, u, c.x, c.y) || unitAt(s, c.x, c.y, u)) return false;
+    return true;
+  }
   function pushUnit(s, u, from, n, ev) {
-    const dx = sign(u.x - from.x), dy = sign(u.y - from.y);
+    // направление — от центра толкающего к центру толкаемого
+    const fc = { x: from.x + (szOf(from) - 1) / 2, y: from.y + (szOf(from) - 1) / 2 }, uc = { x: u.x + (szOf(u) - 1) / 2, y: u.y + (szOf(u) - 1) / 2 };
+    const dx = sign(Math.round(uc.x - fc.x)), dy = sign(Math.round(uc.y - fc.y));
+    if (!dx && !dy) return;
     const path = [{ x: u.x, y: u.y }];
     for (let i = 0; i < n; i++) {
       const nx = u.x + dx, ny = u.y + dy;
-      if (blocksMove(s, nx, ny) || unitAt(s, nx, ny, u)) break;
+      if (!fitsAt(s, u, nx, ny)) break;
       u.x = nx; u.y = ny; path.push({ x: nx, y: ny });
     }
     if (path.length > 1) { ev.push({ t: 'move', unit: u.id, path, forced: true }); log(ev, `${u.name} отброшен на ${path.length - 1} кл.`); }
@@ -1980,6 +2274,8 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
     if (ab.charge && !(u.res.charges[ab.charge] > 0)) return { ok: false, reason: 'Уже использовано в этом бою' };
     if (ab.stash && !(s.stash && s.stash[u.team] && s.stash[u.team][ab.stash] > 0)) return { ok: false, reason: 'Закончилось' };
     if (ab.needsEffect && !hasEffect(u, ab.needsEffect)) return { ok: false, reason: 'Оружие не призвано' };
+    if (ab.recharge && u.res.recharge && u.res.recharge[id] === false) return { ok: false, reason: `Перезаряжается (на к6 выпадет ${ab.recharge}${ab.recharge < 6 ? '–6' : ''})` };
+    if (ab.notWhileGrappling && grappling(s, u)) return { ok: false, reason: 'Пока держит добычу — нельзя' };
     switch (ab.kind) {
       case 'disengage': if (hasEffect(u, 'disengaged')) return { ok: false, reason: 'Уже в отходе' }; break;
       case 'hide':
@@ -1989,6 +2285,8 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
           return { ok: false, reason: 'Нужно укрытие рядом или кусты' };
         break;
       case 'selfHeal': if (u.hp >= u.maxHp) return { ok: false, reason: 'Здоровье полное' }; break;
+      case 'escape': if (!immobile(u)) return { ok: false, reason: 'Вас никто не держит' }; break;
+      case 'leap': if (u.move < (ab.moveCost || 0)) return { ok: false, reason: 'Не хватает перемещения для прыжка' }; break;
       case 'help': if (!s.units.some((a) => a.team === u.team && a.downed && !a.dead && cheb(a, u) <= 1)) return { ok: false, reason: 'Рядом нет упавших союзников' }; break;
       case 'aura': if (hasEffect(u, 'spiritGuardians')) return { ok: false, reason: 'Уже действует' }; break;
       case 'preserveLife': if (!s.units.some((a) => a.team === u.team && !a.dead && cheb(a, u) <= ab.range && a.hp < Math.floor(a.maxHp / 2))) return { ok: false, reason: 'Некого лечить (все выше половины ОЗ)' }; break;
@@ -1996,9 +2294,11 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
     return { ok: true };
   }
 
+  const grappling = (s, u) => s.units.find((o) => !o.dead && (getEffect(o, 'grappled') || {}).src === u.id) || null;
   function validTarget(s, u, id, tgt) {
     const ab = getAb(u, id);
     if (!tgt || tgt.dead) return { ok: false, reason: 'Нет цели' };
+    if (ab.advIfGrappled) { const held = grappling(s, u); if (held && held !== tgt) return { ok: false, reason: 'Держит другую добычу' }; }
     const t = ab.target;
     if (t === 'enemy' && !hostile(u, tgt)) return { ok: false, reason: 'Это союзник' };
     if ((t === 'ally' || t === 'allies') && hostile(u, tgt)) return { ok: false, reason: 'Это враг' };
@@ -2014,13 +2314,27 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
   function validCell(s, u, id, cell) {
     const ab = getAb(u, id);
     if (!cell || !inBounds(s, cell.x, cell.y)) return { ok: false, reason: 'Вне поля' };
-    if (ab.target === 'dir') return cell.x === u.x && cell.y === u.y ? { ok: false, reason: 'Выберите направление' } : { ok: true };
+    if (ab.target === 'dir') return covers(u, cell.x, cell.y) ? { ok: false, reason: 'Выберите направление' } : { ok: true };
+    if (ab.kind === 'leap') return validLeap(s, u, ab, cell);
     if (ab.kind === 'teleport' ? blocksMoveFor(s, u, cell.x, cell.y) : blocksSight(s, cell.x, cell.y)) return { ok: false, reason: 'Препятствие' };
     if (cheb(u, cell) > ab.range) return { ok: false, reason: 'Слишком далеко' };
     if (!hasLOS(s, u, cell)) return { ok: false, reason: 'Нет прямой видимости' };
     if (ab.kind === 'teleport' && unitAt(s, cell.x, cell.y)) return { ok: false, reason: 'Клетка занята' };
     return { ok: true };
   }
+  // Прыжок панцирницы: приземлиться туда, где стоят враги
+  function validLeap(s, u, ab, cell) {
+    if (cell.x === u.x && cell.y === u.y) return { ok: false, reason: 'Уже здесь' };
+    if (cheb({ x: u.x, y: u.y, sz: szOf(u) }, { x: cell.x, y: cell.y, sz: szOf(u) }) > ab.range) return { ok: false, reason: 'Слишком далеко для прыжка' };
+    const cs = cellsOf(u, cell);
+    if (cs.some((c) => blocksMoveFor(s, u, c.x, c.y))) return { ok: false, reason: 'Некуда приземлиться' };
+    const under = leapVictims(s, u, cell);
+    if (!under.length) return { ok: false, reason: 'Прыгать нужно на врагов' };
+    if (under.some((o) => sizeRank(o) > SIZE_RANK.L)) return { ok: false, reason: 'Слишком крупная цель' };
+    if (!hasLOS(s, u, cs[0])) return { ok: false, reason: 'Нет прямой видимости' };
+    return { ok: true };
+  }
+  const leapVictims = (s, u, cell) => { const set = new Set(); for (const c of cellsOf(u, cell)) { const o = unitAt(s, c.x, c.y, u); if (o) set.add(o); } return [...set]; };
   function targetsFor(s, u, id) {
     const ab = getAb(u, id);
     if (!['enemy', 'ally', 'allies', 'downedAlly'].includes(ab.target)) return [];
@@ -2029,7 +2343,21 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
 
   /* ---------- прогнозы для подсказок и ИИ ---------- */
   function withPos(u, pos, fn) { if (!pos) return fn(); const ox = u.x, oy = u.y; u.x = pos.x; u.y = pos.y; try { return fn(); } finally { u.x = ox; u.y = oy; } }
-  function expectedHalfIfResist(t, type, v) { return type && t.resist.includes(type) ? v / 2 : v; }
+  // «цена» контроля для ИИ: сколько примерно стоит сбить с ног, опутать, парализовать
+  function riderValue(t, r) {
+    if (!r || t.downed) return 0;
+    const pf = r.save ? 1 - pSaveSuccess(t, r.save, r.dc, false) : 1;
+    switch (r.type) {
+      case 'prone': return hasEffect(t, 'prone') ? 0 : 1.5 * pf;
+      case 'poison': return avgFull(r.dice) * (pf + (1 - pf) / 2);
+      case 'paralyze': return hasEffect(t, 'paralyzed') || (r.notElf && t.race === 'elf') ? 0 : 9 * pf;
+      case 'grapple': return hasEffect(t, 'grappled') ? 0 : 2;
+      case 'restrain': return hasEffect(t, 'restrained') ? 0 : 6;
+      case 'drain': return 2 * pf;
+    }
+    return 0;
+  }
+  function expectedHalfIfResist(t, type, v) { return type && t.immune && t.immune.includes(type) ? 0 : type && t.resist.includes(type) ? v / 2 : v; }
   function preview(s, u, id, tgt, fromPos) {
     const ab = getAb(u, id);
     return withPos(u, fromPos, () => {
@@ -2039,8 +2367,10 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
         const ac = acOf(tgt) + ctx.cover;
         let { p, pc } = hitChance(ab.toHit + ctx.hg, ac, critRange, ctx.effAdv, ctx.effDis, hasEffect(u, 'blessed'));
         if (ctx.autoCrit) pc = p;
-        const da = avgDice(ab.dice), dm = parseDice(ab.dice).b + (ab.dmgMod || 0);
+        const da = ab.dice ? avgDice(ab.dice) : 0, dm = ab.dice ? parseDice(ab.dice).b + (ab.dmgMod || 0) : 0;
         let exp = (p - pc) * (da + dm) + pc * (2 * da + dm);
+        if (ab.rush && u.movedThisTurn >= ab.rush.min) exp += p * avgDice(ab.rush.dice);
+        exp += p * riderValue(tgt, ab.rider);
         const sneak = sneakOk(s, u, tgt, ab, ctx);
         if (sneak) exp += (p - pc) * u.sneakDice * 3.5 + pc * u.sneakDice * 7;
         if (martialOk(s, u, tgt, ab)) exp += p * 7;
@@ -2048,7 +2378,7 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
         exp = expectedHalfIfResist(tgt, ab.dmg, exp);
         const shieldRisk = tgt.traits.shieldSpell && tgt.reaction > 0 && lowestSlot(tgt, 1) != null;
         return { type: 'attack', p, pc, bonus: ab.toHit + ctx.hg, hg: ctx.hg, ac, ctx, sneak, expected: exp, shieldRisk, rays: ab.rays || 1,
-          dmgText: `${ab.dice}${fmtB(dm - parseDice(ab.dice).b)}${sneak ? ' + ' + u.sneakDice + 'к6 скрытая' : ''}${ab.rays ? ' × ' + ab.rays + ' луча' : ''}` };
+          dmgText: !ab.dice ? 'без урона' : `${ab.dice}${fmtB(dm - parseDice(ab.dice).b)}${sneak ? ' + ' + u.sneakDice + 'к6 скрытая' : ''}${ab.rays ? ' × ' + ab.rays + ' луча' : ''}` };
       }
       if (ab.kind === 'save' || ab.kind === 'hold') {
         const ps = pSaveSuccess(tgt, ab.save, ab.dc, true);
@@ -2076,6 +2406,16 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
     });
   }
 
+  function leapPreview(s, u, id, cell) {
+    const ab = getAb(u, id);
+    const hits = leapVictims(s, u, cell).map((t) => {
+      const stat = saveMod(t, 'str') >= saveMod(t, 'dex') ? 'str' : 'dex';
+      const ps = pSaveSuccess(t, stat, ab.dc, false), avg = 2 * avgFull(ab.dice);
+      return { unit: t, pFail: 1 - ps, expected: (1 - ps) * avg + ps * avg / 2 };
+    });
+    return { cells: cellsOf(u, cell), hits };
+  }
+
   /* ---------- применение способности ---------- */
   function payCost(u, ab, ev, s) {
     if (ab.stash && s) s.stash[u.team][ab.stash]--;
@@ -2087,6 +2427,7 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
     }
     if (ab.spell && ab.level > 0 && !ab.noSlot) { const sl = lowestSlot(u, ab.level); u.res.slots[sl]--; return sl; }
     if (ab.charge) u.res.charges[ab.charge]--;
+    if (ab.recharge && u.res.recharge) u.res.recharge[ab.id] = false;
     return null;
   }
   function startConc(s, u, ab, ev) { if (u.conc) endConc(s, u, ev, 'новое заклинание'); u.conc = { id: ab.id, name: ab.name }; }
@@ -2206,14 +2547,45 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
         break;
       }
       case 'selfHeal': { const r = roll(s, ab.dice, false); log(ev, `${u.name}: ${ab.name} — ${r.label} ${r.text} ОЗ.`, 'good'); heal(s, u, r.total, ev); break; }
-      case 'dash': u.move += u.speedNow; log(ev, `${u.name}: ${ab.name} (+${u.speedNow} кл.).`); break;
+      case 'dash': if (!immobile(u)) u.move += u.speedNow; log(ev, `${u.name}: ${ab.name} (+${u.speedNow} кл.).`); break;
       case 'disengage': addEffect(u, { id: 'disengaged', expires: { at: 'turnEnd', unit: u.id, skip: 0 } }); log(ev, `${u.name}: ${ab.name} — можно отходить без атак по возможности.`); break;
       case 'dodge': addEffect(u, { id: 'dodge', expires: { at: 'turnStart', unit: u.id, skip: 0 } }); log(ev, `${u.name} уходит в глухую оборону.`); break;
       case 'hide': addEffect(u, { id: 'hidden' }); ev.push({ t: 'float', unit: u.id, text: 'Спрятался', color: 'info' }); log(ev, `${u.name} прячется.`); break;
       case 'help': log(ev, `${u.name} поднимает ${tgt.name}.`, 'good'); heal(s, tgt, 1, ev); break;
       case 'actionSurge': u.actions++; ev.push({ t: 'float', unit: u.id, text: '+Действие', color: 'info' }); log(ev, `${u.name}: Всплеск действий!`); break;
+      case 'escape': {
+        const eff = getEffect(u, 'restrained') || getEffect(u, 'grappled');
+        const stat = eff.id === 'restrained' ? 'str' : mod(u.stats.str) >= mod(u.stats.dex) ? 'str' : 'dex';
+        const r = d20(s, u, false, false), m = mod(u.stats[stat]) + (u.kind === 'hero' && stat === 'str' && ['fighter', 'barbarian', 'paladin'].includes(u.cls) ? u.prof : 0);
+        const total = r.nat + m + r.bless, ok = total >= eff.dc;
+        log(ev, `${u.name} пытается вырваться: проверка ${{ str: 'Силы', dex: 'Ловкости' }[stat]} — ${r.txt} ${fmtB(m) || '+0'} = ${total} против СЛ ${eff.dc} — ${ok ? 'свободен!' : 'не вышло.'}`, ok ? 'good' : 'bad');
+        if (ok) { removeEffect(u, eff.id); ev.push({ t: 'float', unit: u.id, text: 'Вырвался', color: 'info' }); }
+        break;
+      }
+      case 'leap': resolveLeap(s, u, ab, cell, ev); break;
     }
     return null;
+  }
+
+  /* ---------- смертельный прыжок ---------- */
+  function resolveLeap(s, u, ab, cell, ev) {
+    const victims = leapVictims(s, u, cell);
+    const from = { x: u.x, y: u.y };
+    u.move = Math.max(0, u.move - (ab.moveCost || 0));
+    u.x = cell.x; u.y = cell.y;
+    ev.push({ t: 'teleport', unit: u.id, from, to: { x: cell.x, y: cell.y }, leap: true });
+    log(ev, `${u.name}: ${ab.name}! Обрушивается на ${victims.map((o) => o.name).join(', ')}.`, 'bad');
+    for (const t of victims) {
+      const stat = saveMod(t, 'str') >= saveMod(t, 'dex') ? 'str' : 'dex';
+      const sv = savingThrow(s, t, stat, ab.dc, false);
+      const r1 = roll(s, ab.dice, false), r2 = roll(s, ab.dice, false);
+      const full = r1.total + r2.total, dmg = sv.success ? Math.floor(full / 2) : full;
+      log(ev, `${sv.text}. Урон ${r1.text} (дробящий) + ${r2.text} (рубящий)${sv.success ? ', половина' : ''} → ${dmg}.`, sv.success ? 'miss' : 'hit');
+      applyDamage(s, t, dmg, false, ev, 'bludgeoning', u);
+      // вытолкнуть из-под панцирницы на ближайшую свободную клетку
+      if (!t.dead) { const p0 = { x: t.x, y: t.y }; ensureFreeCell(s, t); if (t.x !== p0.x || t.y !== p0.y) ev.push({ t: 'move', unit: t.id, path: [p0, { x: t.x, y: t.y }], forced: true }); }
+      if (!sv.success && !t.dead) knockProne(s, t, ev);
+    }
   }
 
   /* ---------- перемещение ---------- */
@@ -2234,23 +2606,30 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
       for (const t of auras) if (cheb(t.o, a) > t.R && cheb(t.o, b) <= t.R) r++;
       return r;
     };
+    const sz = szOf(u);
+    // для существ 1×1 — как раньше; для больших проверяем все клетки «следа»
+    const passTerrain = (x, y) => { for (let j = 0; j < sz; j++) for (let i = 0; i < sz; i++) if (blocksMoveFor(s, u, x + i, y + j)) return false; return true; };
+    const passUnits = (x, y) => { for (let j = 0; j < sz; j++) for (let i = 0; i < sz; i++) if (!canPass(s, u, unitAt(s, x + i, y + j, u))) return false; return true; };
+    const stepCost = (x, y) => { let m = 1; for (let j = 0; j < sz; j++) for (let i = 0; i < sz; i++) m = Math.max(m, moveCostFor(s, u, x + i, y + j)); return m; };
+    const squeeze = (x, y, dx, dy) => sz === 1 ? diagSqueeze(s, x, y, dx, dy) : !!(dx && dy) && (!passTerrain(x + dx, y) || !passTerrain(x, y + dy));
     const layers = Array.from({ length: maxMove + 1 }, () => new Map());
-    layers[0].set(ck(u.x, u.y), { x: u.x, y: u.y, risk: 0, prev: null, pc: -1 });
+    layers[0].set(ck(u.x, u.y), { x: u.x, y: u.y, sz, risk: 0, prev: null, pc: -1 });
     for (let c = 0; c < maxMove; c++) for (const [key, n] of layers[c]) for (const [dx, dy] of DIRS) {
       const nx = n.x + dx, ny = n.y + dy;
-      if (blocksMoveFor(s, u, nx, ny) || diagSqueeze(s, n.x, n.y, dx, dy)) continue;
-      if (!canPass(s, u, unitAt(s, nx, ny, u))) continue;
-      const nc = c + moveCostFor(s, u, nx, ny);
+      if (!passTerrain(nx, ny) || squeeze(n.x, n.y, dx, dy)) continue;
+      if (!passUnits(nx, ny)) continue;
+      const nc = c + stepCost(nx, ny);
       if (nc > maxMove) continue;
-      const rk = n.risk + risk(n, { x: nx, y: ny });
+      const rk = n.risk + risk(n, { x: nx, y: ny, sz });
       const nk = ck(nx, ny), ex = layers[nc].get(nk);
-      if (!ex || ex.risk > rk) layers[nc].set(nk, { x: nx, y: ny, risk: rk, prev: key, pc: c });
+      if (!ex || ex.risk > rk) layers[nc].set(nk, { x: nx, y: ny, sz, risk: rk, prev: key, pc: c });
     }
-    const best = new Map([[ck(u.x, u.y), { x: u.x, y: u.y, cost: 0, risk: 0, path: [] }]]);
+    const best = new Map([[ck(u.x, u.y), { x: u.x, y: u.y, sz, cost: 0, risk: 0, path: [] }]]);
+    const occupied = (x, y) => { for (let j = 0; j < sz; j++) for (let i = 0; i < sz; i++) if (unitAt(s, x + i, y + j, u)) return true; return false; };
     for (let c = 1; c <= maxMove; c++) for (const [nk, n] of layers[c]) {
-      if (unitAt(s, n.x, n.y, u)) continue;
+      if (occupied(n.x, n.y)) continue;
       const ex = best.get(nk);
-      if (!ex || ex.risk > n.risk) best.set(nk, { x: n.x, y: n.y, cost: c, risk: n.risk, _c: c });
+      if (!ex || ex.risk > n.risk) best.set(nk, { x: n.x, y: n.y, sz, cost: c, risk: n.risk, _c: c });
     }
     for (const [nk, b] of best) {
       if (b.path) continue;
@@ -2262,10 +2641,17 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
   }
   function bestMelee(u) { return meleeAbils(u).sort((a, b) => avgFull(b.dice) - avgFull(a.dice))[0]; }
   function ensureFreeCell(s, u) {
-    if (!unitAt(s, u.x, u.y, u)) return;
-    for (let r = 1; r < 8; r++) for (const [dx, dy] of DIRS) {
-      const nx = u.x + dx * r, ny = u.y + dy * r;
-      if (!blocksMove(s, nx, ny) && !unitAt(s, nx, ny, u)) { u.x = nx; u.y = ny; return; }
+    if (fitsAt(s, u, u.x, u.y)) return;
+    // ищем ближайшее свободное место кольцами вокруг
+    for (let r = 1; r < 10; r++) {
+      let best = null, bd = Infinity;
+      for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+        const nx = u.x + dx, ny = u.y + dy;
+        if (!fitsAt(s, u, nx, ny)) continue;
+        const d = Math.hypot(dx, dy); if (d < bd) { bd = d; best = { x: nx, y: ny }; }
+      }
+      if (best) { u.x = best.x; u.y = best.y; return; }
     }
   }
   function doMove(s, u, to, ev) {
@@ -2274,15 +2660,19 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
     if (!r || r.cost === 0) return 'Туда не дойти';
     let seg = [{ x: u.x, y: u.y }];
     const flush = () => { if (seg.length > 1) ev.push({ t: 'move', unit: u.id, path: seg }); seg = [{ x: u.x, y: u.y }]; };
-    for (const c of r.path) {
+    const sz = szOf(u);
+    for (const c0 of r.path) {
+      const c = { x: c0.x, y: c0.y, sz };
       const provokers = hasEffect(u, 'disengaged') ? [] : s.units.filter((o) => hostile(o, u) && threatens(o) && cheb(o, u) <= reachOf(o) && cheb(o, c) > reachOf(o));
       if (provokers.length) {
         flush();
         for (const o of provokers) { if (!conscious(u)) break; o.reaction = 0; resolveAttack(s, o, u, bestMelee(o), ev, { reaction: true }); }
         if (!conscious(u)) { ensureFreeCell(s, u); break; }
+        if (immobile(u)) { u.move = 0; break; } // схватили или опутали посреди пути
       }
-      const prev = { x: u.x, y: u.y };
-      u.x = c.x; u.y = c.y; u.move -= moveCostFor(s, u, c.x, c.y); seg.push({ x: c.x, y: c.y });
+      const prev = { x: u.x, y: u.y, sz };
+      let sc = 1; for (const q of cellsOf(u, c)) sc = Math.max(sc, moveCostFor(s, u, q.x, q.y));
+      u.x = c.x; u.y = c.y; u.move -= sc; u.movedThisTurn = (u.movedThisTurn || 0) + 1; seg.push({ x: c.x, y: c.y });
       for (const o of auraOwners(s, u)) {
         const g = getEffect(o, 'spiritGuardians');
         if (cheb(o, prev) > g.radius && cheb(o, c) <= g.radius) { flush(); auraHit(s, o, u, ev); }
@@ -2290,6 +2680,7 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
       if (!conscious(u)) { ensureFreeCell(s, u); break; }
     }
     flush();
+    checkHolds(s);
     return null;
   }
 
@@ -2316,9 +2707,16 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
   function startTurn(s, ev) {
     const u = current(s);
     s.turnNo++;
-    u.actions = 1; u.bonus = u.bonusActions; u.reaction = 1; u.sneakUsed = false; u.martialUsed = false; u.attacksLeft = 0; u.attackedThisTurn = false;
+    u.actions = 1; u.bonus = u.bonusActions; u.reaction = 1; u.sneakUsed = false; u.martialUsed = false; u.attacksLeft = 0; u.attackedThisTurn = false; u.movedThisTurn = 0;
     processExpiry(s, u.id, 'turnStart');
+    checkHolds(s);
     u.speedNow = Math.max(0, u.speed - (hasEffect(u, 'slowed') ? 2 : 0));
+    // перезарядка особых приёмов (бросок к6)
+    if (u.res.recharge && conscious(u)) for (const id in u.res.recharge) {
+      if (u.res.recharge[id]) continue;
+      const ab = u.abil[id], r = die(s, 6);
+      if (r >= ab.recharge) { u.res.recharge[id] = true; log(ev, `${u.name}: «${ab.name}» снова готово (к6: ${r}).`, 'bad'); }
+    }
     u.dispBroken = false;
     if (u.traits.regeneration && !u.dead && u.hp > 0) {
       if (u.regenBlocked) log(ev, `${u.name}: огонь не даёт ранам затянуться.`, 'info');
@@ -2326,6 +2724,12 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
       u.regenBlocked = false;
     }
     u.move = u.speedNow;
+    if (immobile(u)) u.move = 0;
+    else if (hasEffect(u, 'prone') && conscious(u) && !hasEffect(u, 'paralyzed')) { // встать — половина скорости
+      removeEffect(u, 'prone'); u.move = Math.floor(u.speedNow / 2);
+      log(ev, `${u.name} поднимается на ноги (половина перемещения).`);
+    }
+    if (u.traits.reckless && conscious(u) && !incapacitated(u)) addEffect(u, { id: 'reckless', expires: { at: 'turnStart', unit: u.id, skip: 0 } });
     ev.push({ t: 'turn', unit: u.id, round: s.round });
     if (conscious(u)) {
       for (const o of auraOwners(s, u)) {
@@ -2396,7 +2800,7 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
       });
       // расстановка: явные координаты или автоматически по зоне команды
       const auto = DND.deploy(s.grid, team, built.map((b) => b.role));
-      built.forEach((b, i) => { const m = opts.teams[team].members[i]; const p = m.x != null ? m : auto[i]; b.x = p.x; b.y = p.y; });
+      built.forEach((b, i) => { const m = opts.teams[team].members[i]; const p = m.x != null ? m : auto[i]; b.x = p.x; b.y = p.y; b.sz = SZ_CELLS[b.size] || 1; });
       const counts = {}, totals = {};
       built.forEach((b) => (totals[b.name] = (totals[b.name] || 0) + 1));
       built.forEach((b, i) => {
@@ -2416,6 +2820,8 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
         s.units.push(b);
       });
     }
+    // большие существа занимают 2×2 / 3×3: сначала ставим их, остальных сдвигаем на свободные клетки
+    placeAll(s);
     // эффекты с прошлого этажа (благословение святилища, проклятие)
     for (const team of ['A', 'B']) for (const eff of opts.teams[team].startEffects || []) for (const u of s.units) {
       if (u.team !== team) continue;
@@ -2434,6 +2840,31 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
     return { state: s, events: ev };
   }
 
+  const SZ_CELLS = { T: 1, S: 1, M: 1, L: 2, H: 3, G: 4 };
+  function placeAll(s) {
+    const order = s.units.slice().sort((a, b) => szOf(b) - szOf(a));
+    const placed = [];
+    const zd = {}; // как далеко каждая клетка от зоны расстановки команды
+    for (const team of ['A', 'B']) {
+      const zone = []; for (let y = 0; y < s.h; y++) for (let x = 0; x < s.w; x++) if (s.grid[y][x] === team) zone.push([x, y]);
+      zd[team] = Array.from({ length: s.h }, (_, y) => Array.from({ length: s.w }, (_, x) => zone.reduce((m, [zx, zy]) => Math.min(m, Math.max(Math.abs(zx - x), Math.abs(zy - y))), 99)));
+    }
+    const zoneDist = (team, x, y) => zd[team][y][x];
+    for (const u of order) {
+      const free = (x, y) => cellsOf(u, { x, y }).every((c) => inBounds(s, c.x, c.y) && !blocksMove(s, c.x, c.y) && !placed.some((o) => covers(o, c.x, c.y)));
+      if (!free(u.x, u.y)) {
+        let best = null, bs = Infinity;
+        for (let y = 0; y < s.h; y++) for (let x = 0; x < s.w; x++) {
+          if (!free(x, y)) continue;
+          const sc = Math.hypot(x - u.x, y - u.y) + 3 * cellsOf(u, { x, y }).reduce((m, c) => Math.max(m, zoneDist(u.team, c.x, c.y)), 0);
+          if (sc < bs) { bs = sc; best = { x, y }; }
+        }
+        if (best) { u.x = best.x; u.y = best.y; }
+      }
+      placed.push(u);
+    }
+  }
+
   // Готовые расстановки: отряд против монстров уровня или отряд против отряда
   function setupBattle(o) {
     const level = o.level || 1;
@@ -2445,7 +2876,8 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
       A.name = o.nameA || 'Синие'; B.name = o.nameB || 'Красные';
     } else {
       const m = DND.resolveMap(o.map), big = m.grid.length * m.grid[0].length > 100;
-      const list = [...DND.ENCOUNTERS[level], ...(big ? DND.ENCOUNTER_EXTRA[level] || [] : [])];
+      const set = o.foes && DND.FOE_SETS && DND.FOE_SETS[o.foes];
+      const list = set ? set.list.slice() : [...DND.ENCOUNTERS[level], ...(big ? DND.ENCOUNTER_EXTRA[level] || [] : [])];
       B = { name: 'Чудовища', members: list.map((e) => ({ monster: Array.isArray(e) ? e[0] : e })) };
     }
     return createBattle({ seed: o.seed, mode: o.mode, level, teams: { A, B }, map: o.map });
@@ -2471,6 +2903,7 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
     else if (cmd.type === 'endTurn') { endTurn(s, ev); return { ok: true, events: ev }; }
     else err = 'Неизвестная команда';
     if (err) return { ok: false, error: err, events: ev };
+    checkHolds(s);
     if (!checkWinner(s, ev) && incapacitated(current(s))) endTurn(s, ev);
     return { ok: true, events: ev };
   }
@@ -2478,7 +2911,7 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
   const API = {
     EFFECT_RU, extractParty, terrainAt, blocksMoveFor, blocksMove, blocksSight, elevAt, canHideAt, inBounds, createBattle, setupBattle, apply, current, unitById, unitAt, reachable, canUse, validTarget, validCell, targetsFor,
     preview, areaPreview, areaCells, hasEffect, getEffect, hasLOS, coverBonus, cheb, mod, conscious, incapacitated, hostile, enemiesAdjacent,
-    nextToObstacle, saveMod, acOf, lowestSlot, ck, getAb, withPos, reachOf, avgFull,
+    nextToObstacle, saveMod, acOf, lowestSlot, ck, getAb, withPos, reachOf, avgFull, leapPreview, cellsOf, covers, immobile, szOf,
   };
   DND.__extract = extractParty;
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
@@ -2600,6 +3033,21 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
               for (const t of allies) if (E.cheb(t, cell) <= a.range && t.hp < Math.floor(t.maxHp / 2)) { need += Math.floor(t.maxHp / 2) - t.hp; if (t.downed) downed++; }
               const v = Math.min(need, a.amount) * 0.6 + downed * 8;
               if (v > 6) push({ cell, id, value: v - 1 + base });
+            } else if (a.kind === 'leap') {
+              if (cell !== here || !E.canUse(s, u, id).ok) continue;
+              const n = u.sz || 1, seen = {};
+              for (const t of enemies) {
+                if (!E.conscious(t)) continue;
+                for (let dy = 0; dy < n; dy++) for (let dx = 0; dx < n; dx++) {
+                  const aim = { x: t.x - dx, y: t.y - dy }, k = E.ck(aim.x, aim.y);
+                  if (seen[k]) continue; seen[k] = 1;
+                  if (!E.validCell(s, u, id, aim).ok) continue;
+                  const pr = E.leapPreview(s, u, id, aim);
+                  let v = 0;
+                  for (const h of pr.hits) v += E.hostile(u, h.unit) ? enemyValue(h.unit, h.expected) + h.pFail * 1.5 : -1.5 * h.expected;
+                  push({ cell, id, aim, value: v + base });
+                }
+              }
             } else if (a.kind === 'help') {
               for (const t of allies) if (t.downed && E.cheb(t, cell) <= 1) push({ cell, id, targetId: t.id, value: 9 + base });
             }
@@ -2688,6 +3136,12 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
     if (isFragile(u) && u.actions > 0 && E.enemiesAdjacent(s, u).length) {
       for (const id of ['mistyStepRace', 'mistyStep']) if (can(id)) { const c = teleportCell(s, u, id); if (c) return use(id, { cell: { x: c.x, y: c.y } }); }
       if (u.move > 0) { const dis = ['nimbleDisengage', 'cunningDisengage'].find(can); if (dis) return use(dis); }
+    }
+    // 3б. Схватили или опутали — вырываться, если толком нечем ответить
+    if (u.actions > 0 && can('escape')) {
+      const best = actionOptions(s, u, false)[0];
+      const stuck = E.hasEffect(u, 'restrained') ? (isFragile(u) || !best || best.value < 6) : (!best || best.cell.x !== u.x || best.cell.y !== u.y);
+      if (stuck) return use('escape');
     }
     // 4. Главное действие (или оставшиеся атаки)
     if (u.actions > 0 || u.attacksLeft > 0) {
@@ -2786,26 +3240,34 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
   };
   const ACT_THEME = ['forest', 'ruins', 'cave', 'ruins', 'cave'];
   const ACT_NAME = ['Лесные ярусы', 'Залы руин', 'Глубокие пещеры', 'Тронный зал', 'Вершина'];
+  // Боссы ярусов: на каждый ярус — два варианта, какой достанется, решает забег.
+  // map — логово, где идёт бой (для больших чудовищ — просторная арена)
   const BOSS_PACKS = [
-    ['goblinBoss', 'goblin', 'goblin', 'goblin', 'goblinArcher'],
-    ['bugbearChief', 'hobgoblin', 'goblin', 'goblin', 'goblinArcher', 'goblinArcher'],
-    ['orcWarChief', 'orc', 'orc', 'orc', 'goblinArcher', 'goblinArcher'],
-    ['hillGiant', 'ogre', 'gnoll', 'gnoll', 'goblinArcher', 'goblinArcher'],
-    ['troll', 'hillGiant', 'veteran', 'veteran', 'goblinArcher', 'goblinArcher'],
+    [{ list: ['goblinBoss', 'goblin', 'goblin', 'goblin', 'goblinArcher'], lair: 'Стоянка вождя гоблинов' },
+     { list: ['packLeader', 'wolf', 'wolf', 'wolf'], map: 'lair', lair: 'Логово стаи' }],
+    [{ list: ['bugbearChief', 'hobgoblin', 'goblin', 'goblin', 'goblinArcher', 'goblinArcher'], lair: 'Засада багбира-вожака' },
+     { list: ['owlbearBoss', 'kobold', 'kobold', 'kobold', 'kobold'], map: 'lair', lair: 'Логово совомеда' }],
+    [{ list: ['orcWarChief', 'orc', 'orc', 'orc', 'goblinArcher', 'goblinArcher'], lair: 'Лагерь вождя орков' },
+     { list: ['minotaurBoss', 'gnoll', 'gnoll', 'goblinArcher', 'goblinArcher'], map: 'giantHall', lair: 'Лабиринт минотавра' }],
+    [{ list: ['hillGiant', 'ogre', 'gnoll', 'gnoll', 'goblinArcher', 'goblinArcher'], map: 'giantHall', lair: 'Чертог великана' },
+     { list: ['buletteBoss', 'ankheg', 'goblinArcher', 'goblinArcher'], map: 'lair', lair: 'Охотничьи угодья панцирницы' }],
+    [{ list: ['troll', 'hillGiant', 'ogre', 'veteran', 'veteran', 'goblinArcher', 'goblinArcher'], lair: 'Тронный зал тролля' },
+     { list: ['dragonBoss', 'winterWolf', 'kobold', 'kobold', 'kobold', 'goblinArcher'], map: 'icePass', lair: 'Ледяной перевал дракона' }],
   ];
+  const bossPack = (run, node) => BOSS_PACKS[act(run.floor)][node.pack || 0];
   /* ---------- состав врагов по правилам D&D: бюджет опыта ----------
    * Пороги опыта на персонажа (Руководство мастера): средний / трудный / смертельный бой.
    * Чем больше врагов, тем сильнее множитель (толпа опаснее суммы).
    */
   const XP_THRESH = { 1: [50, 75, 100], 2: [100, 150, 200], 3: [150, 225, 400], 4: [250, 375, 500], 5: [500, 750, 1100] };
-  const CR_XP = { 0.25: 50, 0.5: 100, 1: 200, 2: 450, 3: 700, 4: 1100, 5: 1800 };
+  const CR_XP = { 0.125: 25, 0.25: 50, 0.5: 100, 1: 200, 2: 450, 3: 700, 4: 1100, 5: 1800, 6: 2300 };
   const groupMult = (n) => (n <= 1 ? 1 : n === 2 ? 1.5 : n <= 6 ? 2 : 2.5);
   const POOLS = [
-    ['goblin', 'goblin', 'goblinArcher', 'goblinArcher', 'hobgoblin'],
-    ['goblin', 'goblinArcher', 'hobgoblin', 'gnoll', 'bugbear'],
-    ['hobgoblin', 'gnoll', 'orc', 'goblinArcher', 'bugbear', 'veteran'],
-    ['orc', 'gnoll', 'goblinArcher', 'bugbear', 'veteran', 'ogre'],
-    ['gnoll', 'goblinArcher', 'veteran', 'ogre', 'minotaur', 'orc'],
+    ['goblin', 'goblin', 'goblinArcher', 'goblinArcher', 'hobgoblin', 'kobold', 'kobold', 'wolf'],
+    ['goblin', 'goblinArcher', 'hobgoblin', 'gnoll', 'bugbear', 'wolf', 'ghoul', 'giantSpider', 'direWolf'],
+    ['hobgoblin', 'gnoll', 'orc', 'goblinArcher', 'bugbear', 'veteran', 'ghoul', 'ankheg', 'direWolf', 'giantSpider'],
+    ['orc', 'gnoll', 'goblinArcher', 'bugbear', 'veteran', 'ogre', 'hellHound', 'wight', 'ankheg', 'owlbear'],
+    ['gnoll', 'goblinArcher', 'veteran', 'ogre', 'minotaur', 'orc', 'wight', 'hellHound', 'winterWolf', 'owlbear'],
   ];
   let ENC_K = 1.0; // общий множитель бюджета (подобран симуляцией)
   // Рост наверху башни: отряд упирается в 5-й уровень, поэтому ярусы 4 и 5 (этажи 13–20)
@@ -2923,7 +3385,7 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
   }
   function makeChoicesRaw(run) {
     const f = run.floor;
-    if (f % BOSS_EVERY === 0) return [{ type: 'boss' }];
+    if (f % BOSS_EVERY === 0) { const opts = BOSS_PACKS[act(f)]; return [{ type: 'boss', pack: Math.floor(rnd(run) * opts.length) }]; }
     if (f === 1) return [{ type: 'combat' }, { type: 'combat' }];
     const preBoss = (f + 1) % BOSS_EVERY === 0;
     const weights = { combat: 40, elite: 16, shop: 12, treasure: 9, event: 15, rest: 8 };
@@ -2942,18 +3404,27 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
   }
 
   /* ---------- подготовка боя ---------- */
-  function pickMap(run, node) {
+  const SZ = { S: 1, M: 1, L: 2, H: 3 };
+  // Карта боя. Если среди врагов есть большие (2×2) или огромные (3×3) — берём только такие карты,
+  // где они могут пройти к отряду; у больших боссов — своё логово.
+  function pickMap(run, node, list) {
     const a = act(run.floor), m = node.mapRoll;
-    const hand = ['forest', 'ruins', 'crossing', 'warehouse'];
-    if (node.type !== 'boss' && m % 2 === 0) return hand[(m >> 1) % hand.length];
-    const sizes = [[12, 10], [12, 12], [14, 10]];
-    const [w, h] = sizes[m % sizes.length];
-    return { random: true, seed: m, w, h, theme: ACT_THEME[a] };
+    const big = Math.max(1, ...(list || []).map((k) => SZ[DND.MONSTERS[k].size] || 1));
+    if (node.type === 'boss') { const bp = bossPack(run, node); if (bp.map) return bp.map; }
+    const hand = ['forest', 'ruins', 'crossing', 'warehouse'].filter((id) => DND.validateFor(DND.MAPS[id].grid, big));
+    if (node.type !== 'boss' && m % 2 === 0 && hand.length) return hand[(m >> 1) % hand.length];
+    const sizes = big >= 3 ? [[14, 12], [16, 12]] : [[12, 10], [12, 12], [14, 10]];
+    for (let k = 0; k < 16; k++) {
+      const seed = m + k * 7919, [w, h] = sizes[(m + k) % sizes.length];
+      const g = DND.generateMap(seed, w, h, ACT_THEME[a]);
+      if (big === 1 || DND.validateFor(g.grid, big)) return { random: true, seed, w, h, theme: ACT_THEME[a] };
+    }
+    return big >= 3 ? 'giantHall' : 'lair';
   }
   function encounter(run, node) {
     const a = act(run.floor), level = run.level, D = DIFFICULTY[run.difficulty];
     let list;
-    if (node.type === 'boss') list = BOSS_PACKS[a].slice();
+    if (node.type === 'boss') list = bossPack(run, node).list.slice();
     else if (node.type === 'elite') { list = budgetEncounter(run, 2); if (D.extraElite) list.push(pick(run, POOLS[a])); }
     else list = budgetEncounter(run, (run.floor - 1) % BOSS_EVERY >= 2 ? 1 : 0);
     for (let i = 0; i < D.fewer && list.length > 3; i++) list.pop();
@@ -2966,8 +3437,8 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
     const members = [];
     run.party.forEach((h, i) => { if (!h.dead) members.push({ hero: Object.assign({}, h.spec, { level: run.level }), partyIndex: i, carry: { hp: h.hp, slots: h.slots, charges: h.charges } }); });
     const opts = {
-      seed: Math.floor(rnd(run) * 1e9), mode: 'tower', level: run.level, map: pickMap(run, node),
-      teams: { A: { name: 'Отряд', members, startEffects: run.blessing ? [run.blessing.effect] : [] }, B: { name: node.type === 'boss' ? 'Логово босса' : node.type === 'elite' ? 'Элита' : 'Чудовища', members: list.map((k) => ({ monster: k })) } },
+      seed: Math.floor(rnd(run) * 1e9), mode: 'tower', level: run.level, map: pickMap(run, node, list),
+      teams: { A: { name: 'Отряд', members, startEffects: run.blessing ? [run.blessing.effect] : [] }, B: { name: node.type === 'boss' ? (bossPack(run, node).lair || 'Логово босса') : node.type === 'elite' ? 'Элита' : 'Чудовища', members: list.map((k) => ({ monster: k })) } },
       monsterMods: Object.assign({}, DIFFICULTY[run.difficulty].monsters, node.type === 'boss' ? { hpMult: (DIFFICULTY[run.difficulty].monsters.hpMult || 1) * (1 + (ACT_SCALE[act(run.floor)] - 1) / 2) } : {}),
       stash: { A: Object.assign({}, run.stash) },
     };
@@ -3396,7 +3867,7 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
 
   DND.Tower = {
     autoStep, hpFrac, migrate, leaderPid, playerName, bagOf, goldOf, totalGold, gainGold, transfer,
-    FLOORS, BOSS_EVERY, ACT_SCALE, DIFFICULTY, NODES, CHESTS, PITY, ACT_NAME, BOSS_PACKS,
+    FLOORS, BOSS_EVERY, ACT_SCALE, DIFFICULTY, NODES, CHESTS, PITY, ACT_NAME, BOSS_PACKS, bossPack,
     LEVEL_AFTER, levelUp, setEncK: (k) => (ENC_K = k), budgetEncounter, newRun, choose, beginBattle, finishBattle, retryBattle, takeReward, openChest, chestOdds, buy, sell, reviveCost,
     eventDef, resolveEvent, bestStat, restAction, useSupplies, useRevivify, nextFloor, equip, unequip, autoEquip, heroUnit, act, shortRest,
   };
@@ -3802,7 +4273,19 @@ const EMB = {
   minotaur: '<path class="l" d="M3 6c2 5 5 7 9 7l-1-3C8 10 5 8 3 6zM29 6c-2 5-5 7-9 7l1-3c3 0 6-2 8-4z"/><path class="l" d="M10 11h12l-1 12c-1 3-9 3-10 0z"/><circle class="d" cx="13" cy="15" r="1.4"/><circle class="d" cx="19" cy="15" r="1.4"/><ellipse class="d" cx="16" cy="21" rx="3.5" ry="2"/>',
   giant: '<circle class="l" cx="16" cy="11" r="8"/><path class="l" d="M5 30c0-8 5-12 11-12s11 4 11 12z"/><circle class="d" cx="13" cy="10" r="1.5"/><circle class="d" cx="19" cy="10" r="1.5"/><path class="d" d="M12 14h8v2h-8z"/>',
 };
-const EFFECT_ICON = { dodge: '⛉', disengaged: '↶', hidden: '◐', guided: '☄', slowed: '❄', blessed: '✧', shieldOfFaith: '⛨', shieldSpell: '⛨', faerieFire: '✺', paralyzed: '⛓', spiritGuardians: '❂', spiritualWeapon: '⚚', noReaction: '⊘' };
+Object.assign(EMB, {
+  kobold: '<path class="l" d="M8 12l-4-8 7 5zM24 12l4-8-7 5z"/><path class="l" d="M7 13c2-4 16-4 18 0l-2 8-7 7-7-7z"/><circle class="d" cx="12" cy="15" r="1.5"/><circle class="d" cx="20" cy="15" r="1.5"/><path class="d" d="M13 22h6l-3 3z"/>',
+  wolf: '<path class="l" d="M6 3l5 8H5zM26 3l-5 8h6z"/><path class="l" d="M5 11h22l-3 9-8 9-8-9z"/><circle class="d" cx="11.5" cy="15" r="1.5"/><circle class="d" cx="20.5" cy="15" r="1.5"/><path class="d" d="M13.5 22h5L16 26z"/>',
+  spider: '<path class="s" d="M12 13L4 6M12 16H3M12 19l-8 6M13 21l-5 8M20 13l8-7M20 16h9M20 19l8 6M19 21l5 8"/><ellipse class="l" cx="16" cy="12" rx="5" ry="4.5"/><ellipse class="l" cx="16" cy="21" rx="6" ry="7"/><circle class="d" cx="14" cy="11" r="1.1"/><circle class="d" cx="18" cy="11" r="1.1"/>',
+  ghoul: '<path class="l" d="M7 14c0-6 4-10 9-10s9 4 9 10c0 4-2 6-3 7v4H10v-4c-1-1-3-3-3-7z"/><path class="d" d="M10 13h5v4h-5zM17 13h5v4h-5zM14.5 19h3l-1.5 3z"/><path class="d" d="M12 25h1.5v3H12zM15.3 25h1.5v3h-1.5zM18.5 25H20v3h-1.5z"/>',
+  ankheg: '<path class="s" d="M11 9C9 5 6 3 3 3M21 9c2-4 5-6 8-6"/><ellipse class="l" cx="16" cy="15" rx="9" ry="8"/><path class="l" d="M9 20c-2 4 0 8 4 8l-1-5zM23 20c2 4 0 8-4 8l1-5z"/><circle class="d" cx="12" cy="13" r="2"/><circle class="d" cx="20" cy="13" r="2"/>',
+  hound: '<path class="l" d="M16 2c3 4 1 6 4 8-1-3 2-5 2-5 2 4 3 7 1 10H9c-2-3 0-7 3-9 0 3 2 3 2 3-1-3 0-5 2-7z"/><path class="l" d="M7 15h18l-3 7-6 7-6-7z"/><circle class="d" cx="12" cy="18" r="1.4"/><circle class="d" cx="20" cy="18" r="1.4"/>',
+  owlbear: '<path class="l" d="M5 5l6 5H5zM27 5l-6 5h6z"/><circle class="l" cx="16" cy="17" r="11"/><circle class="d" cx="11.5" cy="14.5" r="3.2"/><circle class="d" cx="20.5" cy="14.5" r="3.2"/><path class="d" d="M13.5 18h5L16 24z"/>',
+  wight: '<path class="l" d="M8 9l3-5 2 4 3-5 3 5 2-4 3 5z"/><path class="l" d="M8 12c0-2 16-2 16 0v7c0 3-2 5-4 6v3h-8v-3c-2-1-4-3-4-6z"/><path class="d" d="M11 15h4v3h-4zM17 15h4v3h-4zM15 20h2l-1 2z"/>',
+  bulette: '<path class="l" d="M3 24c4-10 10-16 16-18-1 5 0 8 3 10l7 8z"/><path class="d" d="M8 24l3-4 3 4 3-4 3 4 3-4 3 4z"/><circle class="d" cx="22" cy="14" r="1.6"/>',
+  dragon: '<path class="l" d="M6 3l6 7-3 1zM26 3l-6 7 3 1z"/><path class="l" d="M7 11c3-3 15-3 18 0l2 7-5 3-2 7h-8l-2-7-5-3z"/><path class="d" d="M10 15l4 1-4 2zM22 15l-4 1 4 2z"/><path class="d" d="M14 25h1.5v2H14zM16.5 25H18v2h-1.5z"/>',
+});
+const EFFECT_ICON = { prone: '⤓', restrained: '⌗', grappled: '✊', reckless: '‼', dodge: '⛉', disengaged: '↶', hidden: '◐', guided: '☄', slowed: '❄', blessed: '✧', shieldOfFaith: '⛨', shieldSpell: '⛨', faerieFire: '✺', paralyzed: '⛓', spiritGuardians: '❂', spiritualWeapon: '⚚', noReaction: '⊘' };
 const discHTML = (u) => `<div class="disc"><svg viewBox="0 0 32 32" aria-hidden="true">${EMB[u.emblem] || ''}</svg></div>`;
 const miniHTML = (u, team) => `<div class="mini tok ${team || u.team}" style="position:relative;transform:none">${discHTML(u)}</div>`;
 const COST_RU = { action: 'Действие', attack: 'Атака (действие «Атака»)', bonus: 'Бонусное действие', free: 'Бесплатно' };
@@ -3882,7 +4365,8 @@ function renderTokens(noanim) {
     let el = tokEl(u.id);
     if (u.dead) { if (el) el.remove(); continue; }
     if (!el) { el = document.createElement('div'); el.id = 't_' + u.id; el.innerHTML = discHTML(u) + '<div class="hpb"><i></i></div><div class="fxi"></div>'; wrap.appendChild(el); noanim = true; }
-    el.className = `tok ${u.team}${u.boss ? ' boss' : ''}${u === curU() ? ' cur' : ''}${u.downed ? ' downed' : ''}${noanim ? ' noanim' : ''}`;
+    el.className = `tok ${u.team}${u.boss ? ' boss' : ''}${(u.sz || 1) > 1 ? ' big' : ''}${E.hasEffect(u, 'prone') ? ' st-prone' : ''}${u === curU() ? ' cur' : ''}${u.downed ? ' downed' : ''}${noanim ? ' noanim' : ''}`;
+    el.style.setProperty('--sz', u.sz || 1);
     placeTok(el, u.x, u.y); setHp(u.id, u.hp);
     const fx = u.effects.filter((e) => EFFECT_ICON[e.id]).map((e) => `<span>${EFFECT_ICON[e.id]}</span>`);
     if (u.conc) fx.unshift('<span class="conc">◈</span>');
@@ -4116,7 +4600,7 @@ function renderBar() {
     stEl.innerHTML = `Ходит <b>${esc(u.name)}</b> (${by})…`; return;
   }
   const groups = { main: [], bonus: [], free: [] };
-  u.order.forEach((id) => { const c = u.abil[id].cost; (c === 'bonus' ? groups.bonus : c === 'free' ? groups.free : groups.main).push(id); });
+  u.order.forEach((id) => { const a = u.abil[id], c = a.cost; if (a.hiddenUnless && !a.hiddenUnless.some((e) => E.hasEffect(u, e))) return; (c === 'bonus' ? groups.bonus : c === 'free' ? groups.free : groups.main).push(id); });
   const shown = [...groups.main, ...groups.bonus, ...groups.free];
   const btn = (id) => {
     const ab = u.abil[id], ok = E.canUse(S, u, id).ok, i = shown.indexOf(id);
@@ -4149,7 +4633,7 @@ function addLog(text, kind) {
 
 /* ---------- анимации ---------- */
 function posOf(id) { const el = tokEl(id); const m = /translate\(([-\d.]+)px,\s*([-\d.]+)px\)/.exec(el ? el.style.transform : ''); return m ? { x: +m[1], y: +m[2] } : { x: 0, y: 0 }; }
-function centerOf(id) { const p = posOf(id), c = cpx(); return { x: p.x + c / 2, y: p.y + c / 2 }; }
+function centerOf(id) { const p = posOf(id), c = cpx(), u = S && E.unitById(S, id), n = (u && u.sz) || 1; return { x: p.x + (c * n) / 2, y: p.y + (c * n) / 2 }; }
 function floatText(id, text, cls) {
   const p = centerOf(id), d = document.createElement('div');
   d.className = 'flt ' + cls; d.textContent = text; d.style.left = p.x + 'px'; d.style.top = p.y - cpx() * 0.45 + 'px';
@@ -4168,6 +4652,7 @@ async function playEvents(evs) {
       }
       case 'teleport': {
         const el = tokEl(e.unit); if (!el) break;
+        if (e.leap) { el.classList.add('leap'); placeTok(el, e.to.x, e.to.y); await sleep(330 * Math.max(sp, 0.3)); el.classList.remove('leap'); break; }
         el.style.opacity = '0'; await sleep(180 * sp); el.classList.add('noanim'); placeTok(el, e.to.x, e.to.y);
         await sleep(30); el.classList.remove('noanim'); el.style.opacity = ''; await sleep(180 * sp); break;
       }
@@ -4403,10 +4888,16 @@ function renderMenu() {
   } else {
     $('#partyB').innerHTML = '';
     const m = D.resolveMap(mapOpt()), big = m.grid.length * m.grid[0].length > 100;
-    const names = [...D.ENCOUNTERS[cfg.level], ...(big ? D.ENCOUNTER_EXTRA[cfg.level] : [])].map((k) => D.MONSTERS[k].name);
+    const set = cfg.foes && D.FOE_SETS[cfg.foes];
+    $('#sFoes').innerHTML = `<option value="">Обычные для ${cfg.level} уровня</option>` + Object.entries(D.FOE_SETS).map(([k, f]) => `<option value="${k}"${cfg.foes === k ? ' selected' : ''}>${esc(f.name)} (для ${f.lvl} ур.)</option>`).join('');
+    const keys = set ? set.list : [...D.ENCOUNTERS[cfg.level], ...(big ? D.ENCOUNTER_EXTRA[cfg.level] : [])];
+    const names = keys.map((k) => D.MONSTERS[k].name);
     const cnt = {}; names.forEach((n) => (cnt[n] = (cnt[n] || 0) + 1));
-    $('#foes').textContent = `Противники ${cfg.level} уровня: ${Object.entries(cnt).map(([n, c]) => (c > 1 ? `${n} ×${c}` : n)).join(', ')}.`;
+    const bigSz = Math.max(1, ...keys.map((k) => ({ L: 2, H: 3 })[D.MONSTERS[k].size] || 1));
+    const tight = bigSz > 1 && !D.validateFor(m.grid, bigSz);
+    $('#foes').textContent = `Противники: ${Object.entries(cnt).map(([n, c]) => (c > 1 ? `${n} ×${c}` : n)).join(', ')}.` + (tight ? ' На этой карте крупным врагам тесно — бой пройдёт в «Логове».' : '');
   }
+  $('#foeRow').hidden = cfg.mode === 'pvp';
 }
 $('#mStart').addEventListener('click', (e) => {
   const m = e.target.closest('#segMode button'); if (m) { cfg.mode = m.dataset.v; if (cfg.mode === 'pvp' && cfg.ctrl.B === 'ai' && cfg.ctrl.A === 'human') {} renderMenu(); save(); }
@@ -4416,6 +4907,7 @@ $('#mStart').addEventListener('click', (e) => {
   const mc = e.target.closest('.mapc'); if (mc && !e.target.closest('select')) { cfg.map = mc.dataset.map; renderMenu(); save(); }
 });
 $('#mStart').addEventListener('change', (e) => {
+  if (e.target.id === 'sFoes') { cfg.foes = e.target.value || null; renderMenu(); save(); return; }
   if (e.target.id === 'rTheme') { cfg.map = 'random'; cfg.rnd.theme = e.target.value; renderMenu(); save(); return; }
   if (e.target.id === 'rSize') { cfg.map = 'random'; const [w, h] = e.target.value.split('x').map(Number); cfg.rnd.w = w; cfg.rnd.h = h; renderMenu(); save(); return; }
   const sel = e.target.closest('.slot select'); if (!sel) return;
@@ -4429,7 +4921,12 @@ function startBattle(seed) {
   cfg.ctrl.A = $('#cA').value; cfg.ctrl.B = $('#cB').value; save();
   document.querySelectorAll('.modal').forEach((m) => m.classList.remove('show'));
   ctx.mode = 'free';
-  const r = E.setupBattle({ mode: cfg.mode, level: cfg.level, partyA: cfg.partyA, partyB: cfg.partyB, seed, map: mapOpt() });
+  let map = mapOpt();
+  if (cfg.mode !== 'pvp' && cfg.foes && D.FOE_SETS[cfg.foes]) { // крупным врагам нужна просторная карта
+    const bigSz = Math.max(1, ...D.FOE_SETS[cfg.foes].list.map((k) => ({ L: 2, H: 3 })[D.MONSTERS[k].size] || 1));
+    if (bigSz > 1 && !D.validateFor(D.resolveMap(map).grid, bigSz)) map = cfg.foes === 'dragon' ? 'icePass' : bigSz >= 3 ? 'giantHall' : 'lair';
+  }
+  const r = E.setupBattle({ mode: cfg.mode, level: cfg.level, partyA: cfg.partyA, partyB: cfg.partyB, seed, map, foes: cfg.mode === 'pvp' ? null : cfg.foes });
   S = r.state; mode = { type: 'move' }; lastHumanTeam = null; aiRunning = false; busy = false;
   for (const u of S.units) u.slotsMax = u.slotsMax || u.res.slots.slice();
   $('#log').innerHTML = '';
@@ -4605,7 +5102,8 @@ function stageInner(p) {
     let h = `<h3 class="floorT">${RUN.floor % T.BOSS_EVERY === 0 ? 'Логово босса' : 'Куда дальше?'}</h3><p class="floorS">${RUN.floor % T.BOSS_EVERY === 0 ? 'За дверью ждёт страж этажа. Проверьте снаряжение.' : 'Выберите дверь. Состав врагов виден только в бою.'}</p>`;
     if (RUN.levelUpNote) h = `<div class="lvlup">Новый уровень: ${RUN.levelUpNote}! Новые ОЗ, ячейки и способности.</div>` + h;
     h += `<div class="doors">${RUN.choices.map((c, i) => { const N = T.NODES[c.type];
-      return `<button class="door ${c.type}" data-door="${i}"><span class="tag">${c.type === 'boss' ? T.ACT_NAME[a] : ''}</span>${icon(N.icon, 'big')}<b>${N.name}</b><span>${esc(N.desc)}</span></button>`; }).join('')}</div>`;
+      const bp = c.type === 'boss' ? T.bossPack(RUN, c) : null;
+      return `<button class="door ${c.type}" data-door="${i}"><span class="tag">${c.type === 'boss' ? T.ACT_NAME[a] : ''}</span>${icon(N.icon, 'big')}<b>${bp && bp.lair ? esc(bp.lair) : N.name}</b><span>${bp ? esc('Страж: ' + D.MONSTERS[bp.list[0]].name + '. ' + N.desc) : esc(N.desc)}</span></button>`; }).join('')}</div>`;
     return h;
   }
   if (p.type === 'reward') return rewardHTML(p);
