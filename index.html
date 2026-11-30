@@ -196,7 +196,8 @@ select{font:inherit;font-size:16px;color:var(--ink);background:#1a110b;border:1p
 .seg button{min-height:44px;min-width:44px;padding:6px 14px;border:0;background:#0000003a;cursor:pointer;border-right:1px solid var(--line)}
 .seg button:last-child{border-right:0}.seg button.on{background:#ffd9a826;color:var(--hot);font-weight:700}
 .row{display:flex;gap:12px 22px;flex-wrap:wrap;align-items:flex-end;margin-bottom:16px}
-.row label,.fld{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--muted)}
+.row label,.diagList p{margin:4px 0;font-size:14px}.diagList .ok{color:#8fe0a6}.diagList .bad{color:var(--bad)}
+.fld{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--muted)}
 .party h3{font-size:20px;margin:6px 0 10px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .slots{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin-bottom:18px}
 .slot{border:1px solid var(--line);border-radius:12px;padding:10px;background:#00000033;display:flex;flex-direction:column;gap:6px}
@@ -396,7 +397,9 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
     <label class="fld">Ваше имя<input id="mpName" maxlength="24" placeholder="Например, Дима" autocomplete="nickname"></label>
     <label class="fld">Ссылка или номер комнаты (если вас пригласили)<input id="mpJoinRoom" placeholder="вставьте ссылку-приглашение"></label>
     <div class="row2"><button class="go" id="mpCreate">Создать комнату</button><button class="go" id="mpJoin">Войти</button><button class="btn" id="mpBack">Назад</button></div>
-    <p class="small">Связь идёт напрямую между браузерами. Тот, кто создал комнату (хост), должен оставаться в игре — у него хранится забег.</p>
+    <p class="small">Тот, кто создал комнату (хост), должен оставаться в игре — у него хранится забег. Если не подключается — нажмите «Проверить связь» и пришлите скриншот.</p>
+    <button class="btn" id="mpDiag">Проверить связь</button>
+    <div class="diagList" id="mpDiagList"></div>
   </div>
 </div>
 
@@ -3404,30 +3407,47 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
 <script>
 /* =====================================================================
  * СЕТЬ: один хост (его браузер считает игру) и гости.
- * Транспорт:
- *   - PeerJS (WebRTC) — браузеры соединяются напрямую; бесплатный
- *     сервер PeerJS нужен только чтобы «познакомить» их по номеру комнаты;
- *   - BroadcastChannel — для проверки на одном компьютере в двух вкладках
- *     (адрес с #local).
+ * Каналы связи (пробуются по очереди, хост слушает все сразу):
+ *   1) PeerJS (WebRTC) — браузеры соединяются напрямую; сервер PeerJS
+ *      только «знакомит» их по номеру комнаты;
+ *   2) запасные «почтовые» серверы MQTT — если прямое соединение
+ *      не получилось (блокировки, мобильный интернет, строгий NAT),
+ *      сообщения идут через публичный сервер-пересыльщик;
+ *   3) BroadcastChannel — проверка в двух вкладках одного браузера (#local).
  * Сообщения — обычные объекты. Хост проверяет всё, что присылают гости.
  * ===================================================================== */
 (function (root) {
   'use strict';
   const PEERJS_URL = 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';
-  const ICE = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }, { urls: 'stun:global.stun.twilio.com:3478' }] };
+  const ICE = { iceServers: [
+    { urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun.cloudflare.com:3478' },
+    { urls: 'stun:global.stun.twilio.com:3478' }, { urls: 'stun:stun.sipnet.ru:3478' },
+  ] };
+  const hashArg = (k) => { const m = new RegExp('[#&]' + k + '=([^&]+)').exec(root.location ? root.location.hash : ''); return m ? decodeURIComponent(m[1]) : null; };
+  // публичные MQTT-серверы с доступом из браузера (WebSocket по TLS)
+  const RELAYS = hashArg('relay') ? hashArg('relay').split(',') : [
+    'wss://broker.emqx.io:8084/mqtt',
+    'wss://broker.hivemq.com:8884/mqtt',
+    'wss://test.mosquitto.org:8081/mqtt',
+  ];
+  const ONLY = hashArg('net'); // для проверки: #net=relay или #net=p2p
 
   const NET = {
     role: null,          // 'host' | 'guest' | null
     room: null,
-    pid: null,           // мой идентификатор игрока
+    pid: null,
     status: 'off',       // off | connecting | online | reconnecting | error
     error: '',
+    via: '',             // через что подключены (для подсказки игроку)
     local: /(^|[#&])local\b/.test(root.location ? root.location.hash : ''),
     _h: {},
   };
   const emit = (ev, ...a) => (NET._h[ev] || []).forEach((f) => { try { f(...a); } catch (e) { console.error(e); } });
   NET.on = (ev, fn) => { (NET._h[ev] || (NET._h[ev] = [])).push(fn); };
   const setStatus = (s, err) => { NET.status = s; NET.error = err || ''; emit('status', s, err); };
+  const rid = () => Math.random().toString(36).slice(2, 10);
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const withTimeout = (p, ms, text) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(text)), ms))]);
 
   /* ---------- загрузка PeerJS ---------- */
   let peerLib = null;
@@ -3448,35 +3468,107 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
   }
   NET.available = async () => {
     if (NET.local) return true;
-    try { await loadPeer(); return true; } catch (e) { return false; }
+    if (typeof WebSocket === 'undefined') return false;
+    try { new WebSocket('wss://0.invalid').close(); } catch (e) { /* песочница может запрещать сеть */ }
+    return true;
   };
 
-  /* ---------- локальный транспорт (две вкладки одного браузера) ---------- */
-  function localHost(room, onConn) {
-    const bc = new BroadcastChannel('kik-' + room);
+  /* ---------- минимальный MQTT 3.1.1 поверх WebSocket ---------- */
+  const enc = new TextEncoder(), dec = new TextDecoder();
+  function mqttStr(s) { const b = enc.encode(s); return [b.length >> 8, b.length & 255, ...b]; }
+  function mqttPacket(type, body) {
+    const len = []; let n = body.length;
+    do { let d = n % 128; n = Math.floor(n / 128); if (n > 0) d |= 128; len.push(d); } while (n > 0);
+    const out = new Uint8Array(1 + len.length + body.length);
+    out[0] = type; out.set(len, 1); out.set(body, 1 + len.length); return out;
+  }
+  function mqttConnect(url, timeout) {
+    return new Promise((resolve, reject) => {
+      let ws; try { ws = new WebSocket(url, ['mqtt']); } catch (e) { return reject(e); }
+      ws.binaryType = 'arraybuffer';
+      const subs = {}; let buf = new Uint8Array(0), ready = false, pid = 1, ping = null;
+      const cl = {
+        url, closed: false, onclose: null,
+        pub(topic, obj) {
+          if (cl.closed) return;
+          const t = mqttStr(topic), p = enc.encode(JSON.stringify(obj));
+          const body = new Uint8Array(t.length + p.length); body.set(t); body.set(p, t.length);
+          try { ws.send(mqttPacket(0x30, body)); } catch (e) {}
+        },
+        sub(topic, fn) {
+          subs[topic] = fn; const id = pid++ & 0xffff || 1;
+          try { ws.send(mqttPacket(0x82, Uint8Array.from([id >> 8, id & 255, ...mqttStr(topic), 0]))); } catch (e) {}
+        },
+        close() { cl.closed = true; clearInterval(ping); try { ws.send(Uint8Array.from([0xe0, 0])); ws.close(); } catch (e) {} },
+      };
+      const timer = setTimeout(() => { if (!ready) { try { ws.close(); } catch (e) {} reject(new Error('нет ответа')); } }, timeout || 7000);
+      ws.onopen = () => {
+        const body = [...mqttStr('MQTT'), 4, 0x02, 0, 40, ...mqttStr('kik' + rid())];
+        ws.send(mqttPacket(0x10, Uint8Array.from(body)));
+      };
+      ws.onerror = () => { if (!ready) { clearTimeout(timer); reject(new Error('не подключился')); } };
+      ws.onclose = () => { clearInterval(ping); const was = !cl.closed; cl.closed = true; if (!ready) { clearTimeout(timer); reject(new Error('соединение закрыто')); } else if (was && cl.onclose) cl.onclose(); };
+      ws.onmessage = (e) => {
+        const add = new Uint8Array(e.data), nb = new Uint8Array(buf.length + add.length); nb.set(buf); nb.set(add, buf.length); buf = nb;
+        for (;;) {
+          if (buf.length < 2) break;
+          let mul = 1, len = 0, i = 1, d;
+          do { if (i >= buf.length) return; d = buf[i++]; len += (d & 127) * mul; mul *= 128; } while (d & 128);
+          if (buf.length < i + len) break;
+          const type = buf[0] >> 4, body = buf.subarray(i, i + len); buf = buf.slice(i + len);
+          if (type === 2) { // CONNACK
+            clearTimeout(timer);
+            if (body[1] !== 0) { reject(new Error('сервер отказал')); try { ws.close(); } catch (x) {} return; }
+            ready = true; ping = setInterval(() => { try { ws.send(Uint8Array.from([0xc0, 0])); } catch (x) {} }, 20000);
+            resolve(cl);
+          } else if (type === 3) { // PUBLISH (QoS 0)
+            const tl = (body[0] << 8) | body[1], topic = dec.decode(body.subarray(2, 2 + tl));
+            const fn = subs[topic]; if (!fn) continue;
+            try { fn(JSON.parse(dec.decode(body.subarray(2 + tl)))); } catch (x) {}
+          }
+        }
+      };
+    });
+  }
+
+  /* ---------- «шина»: общий вид для вкладок и MQTT ---------- */
+  // bus = { post(to, msg), listen(me, fn), close() }
+  function localBus(room) {
+    const bc = new BroadcastChannel('kik-' + room); const ls = {};
+    bc.onmessage = (e) => { const m = e.data; if (ls[m.to]) ls[m.to](m); };
+    return { name: 'вкладки', post: (to, m) => { try { bc.postMessage(Object.assign({ to }, m)); } catch (e) {} }, listen: (me, fn) => (ls[me] = fn), close: () => bc.close() };
+  }
+  function mqttBus(cl, room) {
+    const base = 'kletka-i-kost/v1/' + room + '/';
+    return {
+      name: 'пересылка (' + cl.url.split('/')[2].split(':')[0] + ')', client: cl,
+      post: (to, m) => cl.pub(base + to, m),
+      listen: (me, fn) => cl.sub(base + me, fn),
+      close: () => cl.close(),
+    };
+  }
+  function busHost(bus, onConn) {
     const conns = {};
-    bc.onmessage = (e) => {
-      const m = e.data;
-      if (m.to !== 'host') return;
+    bus.listen('host', (m) => {
       if (m.kind === 'open') {
-        const c = makeConn((data) => bc.postMessage({ to: m.from, kind: 'data', data }), () => bc.postMessage({ to: m.from, kind: 'close' }));
-        conns[m.from] = c; onConn(c); bc.postMessage({ to: m.from, kind: 'open' }); setTimeout(() => c._open(), 0);
+        if (conns[m.from]) conns[m.from]._close();
+        const c = makeConn((data) => bus.post(m.from, { kind: 'data', data }), () => bus.post(m.from, { kind: 'close' }));
+        conns[m.from] = c; onConn(c); bus.post(m.from, { kind: 'open' }); setTimeout(() => c._open(), 0);
       } else if (m.kind === 'data' && conns[m.from]) conns[m.from]._data(m.data);
       else if (m.kind === 'close' && conns[m.from]) { conns[m.from]._close(); delete conns[m.from]; }
-    };
-    addEventListener('beforeunload', () => { try { Object.keys(conns).forEach((k) => bc.postMessage({ to: k, kind: 'close' })); } catch (e) {} });
-    return { destroy: () => bc.close() };
+    });
+    const bye = () => Object.keys(conns).forEach((k) => bus.post(k, { kind: 'close' }));
+    addEventListener('beforeunload', bye);
+    return { destroy: () => { bye(); removeEventListener('beforeunload', bye); bus.close(); } };
   }
-  function localJoin(room) {
-    const bc = new BroadcastChannel('kik-' + room), me = 'g' + Math.random().toString(36).slice(2, 9);
-    const c = makeConn((data) => bc.postMessage({ to: 'host', from: me, kind: 'data', data }), () => bc.postMessage({ to: 'host', from: me, kind: 'close' }));
-    bc.onmessage = (e) => {
-      const m = e.data; if (m.to !== me) return;
-      if (m.kind === 'open') c._open(); else if (m.kind === 'data') c._data(m.data); else if (m.kind === 'close') c._close();
-    };
-    bc.postMessage({ to: 'host', from: me, kind: 'open' });
-    addEventListener('beforeunload', () => { try { bc.postMessage({ to: 'host', from: me, kind: 'close' }); } catch (e) {} });
-    c._destroy = () => bc.close();
+  function busJoin(bus) {
+    const me = 'g' + rid();
+    const c = makeConn((data) => bus.post('host', { from: me, kind: 'data', data }), () => bus.post('host', { from: me, kind: 'close' }));
+    bus.listen(me, (m) => { if (m.kind === 'open') c._open(); else if (m.kind === 'data') c._data(m.data); else if (m.kind === 'close') c._close(); });
+    const bye = () => bus.post('host', { from: me, kind: 'close' });
+    addEventListener('beforeunload', bye);
+    setTimeout(() => bus.post('host', { from: me, kind: 'open' }), 150); // подписка успевает оформиться
+    c._destroy = () => { removeEventListener('beforeunload', bye); bye(); bus.close(); };
     return c;
   }
   // минимальное «соединение» с тем же интерфейсом, что у PeerJS
@@ -3487,12 +3579,12 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
       on: (ev, fn) => ((h[ev] || (h[ev] = [])).push(fn)),
       _open() { this.open = true; (h.open || []).forEach((f) => f()); },
       _data(d) { (h.data || []).forEach((f) => f(d)); },
-      _close() { this.open = false; (h.close || []).forEach((f) => f()); },
+      _close() { if (!this.open && this._closed) return; this.open = false; this._closed = true; (h.close || []).forEach((f) => f()); },
     };
   }
 
   /* ---------- ХОСТ ---------- */
-  let hostPeer = null, beat = null;
+  let hostPeer = null, beat = null, hostBuses = [], relayTimer = null;
   const guests = new Map(); // conn -> pid
   NET.host = async (room, myPid) => {
     NET.role = 'host'; NET.room = room; NET.pid = myPid; setStatus('connecting');
@@ -3521,80 +3613,161 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
         else if (c.open) try { c.send({ t: '__ping' }); } catch (e) {}
       }
     }, 4000);
-    if (NET.local) { hostPeer = localHost(room, onConn); setStatus('online'); return; }
-    const Peer = await loadPeer();
-    await new Promise((resolve, reject) => {
-      let tries = 0;
+    if (NET.local) { hostBuses = [busHost(localBus(room), onConn)]; NET.via = 'вкладки'; setStatus('online'); return; }
+
+    // слушаем сразу все каналы: кто из гостей через что сможет — так и зайдёт
+    const ways = [];
+    if (ONLY !== 'relay') ways.push(startPeerHost(room, onConn).then(() => 'прямая связь'));
+    if (ONLY !== 'p2p') ways.push(startRelaysHost(room, onConn).then((n) => 'пересылка ×' + n));
+    const got = [];
+    await Promise.all(ways.map((w) => w.then((v) => { got.push(v); NET.via = got.join(' + '); if (NET.status !== 'online') setStatus('online'); else emit('status', 'online'); }, () => {})));
+    if (!got.length) { setStatus('error', 'Не удалось открыть комнату: ни прямая связь, ни запасные серверы недоступны. Проверьте интернет или включите VPN. (Внутри Claude совместная игра не работает — нужна версия с хостинга.)'); throw new Error(NET.error); }
+  };
+  function startPeerHost(room, onConn) {
+    return loadPeer().then((Peer) => new Promise((resolve, reject) => {
+      let tries = 0, opened = false;
       const start = () => {
+        if (NET.role !== 'host') return reject(new Error('stop'));
         hostPeer = new Peer('kik-' + room, { config: ICE });
-        hostPeer.on('open', () => { setStatus('online'); resolve(); });
+        hostPeer.on('open', () => { opened = true; resolve(); });
         hostPeer.on('connection', (conn) => onConn(conn));
-        hostPeer.on('disconnected', () => { setStatus('reconnecting'); try { hostPeer.reconnect(); } catch (e) {} });
+        hostPeer.on('disconnected', () => { try { hostPeer.reconnect(); } catch (e) {} });
         hostPeer.on('error', (err) => {
           if (err.type === 'unavailable-id' && tries++ < 6) { try { hostPeer.destroy(); } catch (e) {} setTimeout(start, 4000); return; } // старая вкладка ещё держит номер
-          if (NET.status === 'connecting') { setStatus('error', errText(err)); reject(new Error(errText(err))); }
-          else emit('neterror', errText(err));
+          if (!opened) { try { hostPeer.destroy(); } catch (e) {} hostPeer = null; reject(err); }
         });
       };
       start();
+      setTimeout(() => { if (!opened) reject(new Error('timeout')); }, 12000);
+    }));
+  }
+  async function startRelaysHost(room, onConn) {
+    const ok = await Promise.all(RELAYS.map((u) => mqttConnect(u, 8000).then((cl) => cl, () => null)));
+    const list = ok.filter(Boolean);
+    list.forEach((cl) => {
+      const bus = mqttBus(cl, room); hostBuses.push(busHost(bus, onConn));
+      cl.onclose = () => { if (NET.role === 'host') relayRetry(room, onConn, cl.url); };
     });
-  };
+    if (!list.length) { clearTimeout(relayTimer); relayTimer = setTimeout(() => NET.role === 'host' && startRelaysHost(room, onConn).catch(() => {}), 30000); throw new Error('нет пересылки'); }
+    return list.length;
+  }
+  function relayRetry(room, onConn, url) {
+    setTimeout(() => {
+      if (NET.role !== 'host') return;
+      mqttConnect(url, 8000).then((cl) => { hostBuses.push(busHost(mqttBus(cl, room), onConn)); cl.onclose = () => relayRetry(room, onConn, url); }, () => relayRetry(room, onConn, url));
+    }, 5000);
+  }
   NET.broadcast = (msg) => { for (const c of guests.keys()) if (c.open) try { c.send(msg); } catch (e) {} };
   NET.sendTo = (pid, msg) => { for (const [c, p] of guests) if (p === pid && c.open) try { c.send(msg); } catch (e) {} };
   NET.online = () => [...new Set(guests.values())];
 
   /* ---------- ГОСТЬ ---------- */
-  let guestPeer = null, hostConn = null, retryTimer = null, joinArgs = null, gBeat = null;
+  let guestPeer = null, hostConn = null, retryTimer = null, joinArgs = null, gBeat = null, attempt = 0;
   NET.join = async (room, myPid, name) => {
-    NET.role = 'guest'; NET.room = room; NET.pid = myPid; joinArgs = { room, myPid, name };
+    NET.role = 'guest'; NET.room = room; NET.pid = myPid; joinArgs = { room, myPid, name }; attempt = 0;
     setStatus('connecting');
-    await connectGuest();
+    connectGuest();
   };
+  function dropHostConn() {
+    const c = hostConn; hostConn = null;
+    if (c) { c._dead = true; try { c._destroy ? c._destroy() : c.close(); } catch (e) {} }
+  }
+  // открыть соединение через один канал; ждём, пока оно реально заработает
+  function openVia(way, room) {
+    return new Promise((resolve, reject) => {
+      const fail = (e) => reject(e instanceof Error ? e : new Error(String(e && e.type || e)));
+      (async () => {
+        let c;
+        if (way.kind === 'local') c = busJoin(localBus(room));
+        else if (way.kind === 'relay') c = busJoin(mqttBus(await mqttConnect(way.url, 7000), room));
+        else {
+          const Peer = await withTimeout(loadPeer(), 10000, 'PeerJS не загрузился');
+          if (!guestPeer || guestPeer.destroyed || guestPeer.disconnected) {
+            try { guestPeer && guestPeer.destroy(); } catch (e) {}
+            guestPeer = new Peer({ config: ICE });
+            await withTimeout(new Promise((res, rej) => { guestPeer.on('open', res); guestPeer.on('error', rej); }), 8000, 'сервер PeerJS не отвечает');
+          }
+          c = guestPeer.connect('kik-' + room, { reliable: true });
+          guestPeer.on('error', (e) => { if (e.type === 'peer-unavailable') fail(new Error('хост не найден')); });
+        }
+        const t = setTimeout(() => { try { c._destroy ? c._destroy() : c.close(); } catch (e) {} fail(new Error('нет ответа от хоста')); }, way.kind === 'p2p' ? 10000 : 8000);
+        c.on('open', () => { clearTimeout(t); resolve(c); });
+      })().catch(fail);
+    });
+  }
   async function connectGuest() {
-    clearTimeout(retryTimer);
+    clearTimeout(retryTimer); dropHostConn();
     const { room, myPid, name } = joinArgs;
+    const ways = NET.local ? [{ kind: 'local' }] : [
+      ...(ONLY === 'relay' ? [] : [{ kind: 'p2p' }]),
+      ...(ONLY === 'p2p' ? [] : RELAYS.map((url) => ({ kind: 'relay', url }))),
+    ];
+    // после неудач начинаем с того, что сработало в прошлый раз
+    if (NET._lastWay) ways.sort((a, b) => (b.url || b.kind) === NET._lastWay ? 1 : (a.url || a.kind) === NET._lastWay ? -1 : 0);
+    const errs = [];
+    for (const way of ways) {
+      if (NET.role !== 'guest') return;
+      try {
+        const c = await openVia(way, room);
+        if (NET.role !== 'guest') { try { c.close(); } catch (e) {} return; }
+        hostConn = c; NET._lastWay = way.url || way.kind;
+        NET.via = way.kind === 'p2p' ? 'прямая связь' : way.kind === 'local' ? 'вкладки' : 'пересылка (' + way.url.split('/')[2].split(':')[0] + ')';
+        attachGuest(c, myPid, name); return;
+      } catch (e) { errs.push((way.kind === 'p2p' ? 'прямая связь' : way.kind === 'local' ? 'вкладки' : way.url.split('/')[2].split(':')[0]) + ': ' + e.message); }
+    }
+    if (NET.role !== 'guest') return;
+    attempt++;
+    setStatus('reconnecting', 'Не получается связаться с хостом (попытка ' + attempt + '). ' + (attempt >= 2 ? 'Проверьте, что хост открыл комнату и не закрыл вкладку. ' : '') + 'Подробности: ' + errs.join('; '));
+    retryTimer = setTimeout(connectGuest, Math.min(15000, 3000 + attempt * 2000));
+  }
+  function attachGuest(c, myPid, name) {
     let seen = Date.now();
-    const onOpen = () => { seen = Date.now(); setStatus('online'); hostConn.send({ t: 'hello', pid: myPid, name }); };
-    const onData = (m) => { seen = Date.now(); if (m && m.t === '__ping') { try { hostConn.send({ t: '__pong' }); } catch (e) {} return; } emit('message', 'host', m); };
+    const onClose = () => { if (NET.role !== 'guest' || c._dead || hostConn !== c) return; c._dead = true; clearInterval(gBeat); setStatus('reconnecting', 'Связь прервалась — переподключаемся…'); retryTimer = setTimeout(connectGuest, 2000); };
+    c.on('data', (m) => { seen = Date.now(); if (m && m.t === '__ping') { try { c.send({ t: '__pong' }); } catch (e) {} return; } emit('message', 'host', m); });
+    c.on('close', onClose);
     clearInterval(gBeat);
-    gBeat = setInterval(() => { if (NET.role === 'guest' && NET.status === 'online' && Date.now() - seen > 15000) { clearInterval(gBeat); try { hostConn.close(); } catch (e) {} onClose(); } }, 3000);
-    const onClose = () => { if (NET.role !== 'guest') return; setStatus('reconnecting'); retryTimer = setTimeout(connectGuest, 3000); };
-    if (NET.local) {
-      if (hostConn && hostConn._destroy) hostConn._destroy();
-      hostConn = localJoin(room);
-      hostConn.on('open', onOpen); hostConn.on('data', onData); hostConn.on('close', onClose);
-      setTimeout(() => { if (!hostConn.open) onClose(); }, 3000);
-      return;
-    }
-    const Peer = await loadPeer();
-    if (!guestPeer || guestPeer.destroyed) {
-      guestPeer = new Peer({ config: ICE });
-      await new Promise((res, rej) => { guestPeer.on('open', res); guestPeer.on('error', (e) => { if (NET.status === 'connecting') { setStatus('error', errText(e)); rej(e); } }); });
-      guestPeer.on('error', (e) => { if (e.type === 'peer-unavailable') { setStatus('reconnecting', 'Хост не в сети'); retryTimer = setTimeout(connectGuest, 4000); } });
-    }
-    hostConn = guestPeer.connect('kik-' + room, { reliable: true });
-    hostConn.on('open', onOpen);
-    hostConn.on('data', onData);
-    hostConn.on('close', onClose);
+    gBeat = setInterval(() => { if (NET.role === 'guest' && Date.now() - seen > 15000) { try { c._destroy ? c._destroy() : c.close(); } catch (e) {} onClose(); } }, 3000);
+    attempt = 0; setStatus('online');
+    c.send({ t: 'hello', pid: myPid, name });
   }
   NET.sendHost = (msg) => { if (hostConn && hostConn.open) { try { hostConn.send(msg); return true; } catch (e) {} } return false; };
 
   NET.leave = () => {
-    NET.role = null; clearTimeout(retryTimer); clearInterval(beat); clearInterval(gBeat);
+    NET.role = null; clearTimeout(retryTimer); clearTimeout(relayTimer); clearInterval(beat); clearInterval(gBeat);
     try { hostPeer && hostPeer.destroy(); } catch (e) {}
     try { guestPeer && guestPeer.destroy(); } catch (e) {}
-    try { hostConn && (hostConn._destroy ? hostConn._destroy() : hostConn.close()); } catch (e) {}
-    hostPeer = guestPeer = hostConn = null; guests.clear(); setStatus('off');
+    dropHostConn();
+    hostBuses.forEach((b) => { try { b.destroy(); } catch (e) {} });
+    hostBuses = []; hostPeer = guestPeer = null; guests.clear(); NET.via = ''; setStatus('off');
   };
 
-  function errText(err) {
-    const t = err && err.type;
-    if (t === 'browser-incompatible') return 'Браузер не поддерживает прямую связь';
-    if (t === 'network' || t === 'server-error' || t === 'socket-error') return 'Нет связи с сервером знакомства PeerJS — проверьте интернет или откройте игру с хостинга, а не внутри Claude';
-    if (t === 'peer-unavailable') return 'Комната не найдена: хост не в сети';
-    if (t === 'unavailable-id') return 'Номер комнаты занят — попробуйте через минуту';
-    return (err && err.message) || 'Ошибка связи';
-  }
+  /* ---------- проверка связи: что из каналов доступно в этой сети ---------- */
+  NET.diagnose = async (onStep) => {
+    const res = [];
+    const step = async (name, fn) => {
+      const t0 = Date.now(); let r;
+      try { const info = await fn(); r = { name, ok: true, info: info || '', ms: Date.now() - t0 }; }
+      catch (e) { r = { name, ok: false, info: e && e.message || String(e), ms: Date.now() - t0 }; }
+      res.push(r); onStep && onStep(r); return r;
+    };
+    await step('Библиотека прямой связи (unpkg.com)', () => withTimeout(loadPeer(), 10000, 'не загрузилась').then(() => ''));
+    await step('Сервер знакомства PeerJS (0.peerjs.com)', async () => {
+      const Peer = await withTimeout(loadPeer(), 3000, 'нет библиотеки');
+      const p = new Peer({ config: ICE });
+      try { await withTimeout(new Promise((res2, rej) => { p.on('open', res2); p.on('error', (e) => rej(new Error(e.type || 'ошибка'))); }), 8000, 'не отвечает'); }
+      finally { try { p.destroy(); } catch (e) {} }
+    });
+    await step('Узнать свой адрес для прямой связи (STUN)', async () => {
+      if (typeof RTCPeerConnection === 'undefined') throw new Error('WebRTC не поддерживается');
+      const pc = new RTCPeerConnection(ICE); pc.createDataChannel('x');
+      const found = new Promise((res2) => { pc.onicecandidate = (e) => { if (e.candidate && / srflx /.test(e.candidate.candidate)) res2('есть'); }; });
+      await pc.setLocalDescription(await pc.createOffer());
+      try { return await withTimeout(found, 6000, 'не удалось — прямая связь вряд ли заработает'); } finally { pc.close(); }
+    });
+    for (const u of RELAYS) await step('Запасной сервер ' + u.split('/')[2].split(':')[0], () => mqttConnect(u, 7000).then((cl) => { cl.close(); }));
+    return res;
+  };
+
   NET.newRoomId = () => Math.random().toString(36).slice(2, 8);
   NET.newPid = () => 'p' + Math.random().toString(36).slice(2, 10);
 
@@ -4767,7 +4940,7 @@ function renderLobby() {
   const me = NET.pid, host = NET.role === 'host';
   const onl = onlinePids();
   $('#lbLink').value = joinLink(L.room);
-  $('#lbStatus').textContent = NET.status === 'online' ? (host ? 'Комната открыта. Отправьте ссылку другу.' : 'Подключено к хосту.') : NET.status === 'error' ? 'Ошибка: ' + NET.error : NET.status === 'reconnecting' ? 'Переподключение… ' + (NET.error || '') : 'Подключение…';
+  $('#lbStatus').textContent = NET.status === 'online' ? (host ? 'Комната открыта. Отправьте ссылку другу.' : 'Подключено к хосту.') + (NET.via ? ' Канал: ' + NET.via + '.' : '') : NET.status === 'error' ? 'Ошибка: ' + NET.error : NET.status === 'reconnecting' ? (NET.error || 'Переподключение…') : (host ? 'Открываем комнату… (до 15 секунд)' : 'Подключаемся к хосту… перебираем способы связи, это может занять до минуты');
   $('#lbPlayers').innerHTML = L.players.map((pl) => `<span class="chipi"><i class="dot${onl.includes(pl.pid) ? ' on' : ''}"></i>${esc(pl.name)}${pl.pid === L.hostPid ? ' · хост' : ''}${pl.pid === me ? ' (вы)' : ''} · героев: ${L.slots.filter((s2) => s2.owner === pl.pid).length}</span>`).join('');
   $('#lbDiff').innerHTML = Object.entries(T.DIFFICULTY).map(([k, d]) => `<button data-ldiff="${k}" class="${L.diff === k ? 'on' : ''}"${host ? '' : ' disabled'}>${d.name}</button>`).join('');
   const nameOf = (pid) => (L.players.find((x) => x.pid === pid) || { name: '?' }).name;
@@ -4813,6 +4986,15 @@ function hostStart() {
 /* ---------- создание комнаты и вход ---------- */
 $('#hCoop').onclick = () => { $('#mpName').value = cfg.myName || ''; $('#mpJoinRoom').value = ''; showOnly('mCoop'); };
 $('#mpBack').onclick = () => renderHome();
+$('#mpDiag').onclick = async () => {
+  const box = $('#mpDiagList'), btn = $('#mpDiag');
+  btn.disabled = true; box.innerHTML = '<p class="small">Проверяем… (до 40 секунд)</p>';
+  const rows = [];
+  const res = await NET.diagnose((r) => { rows.push(`<p class="${r.ok ? 'ok' : 'bad'}">${r.ok ? '✓' : '✗'} ${esc(r.name)}${r.info ? ' — ' + esc(r.info) : ''} <span class="small">${(r.ms / 1000).toFixed(1)} с</span></p>`); box.innerHTML = rows.join(''); });
+  const p2p = res[1] && res[1].ok, relay = res.slice(3).some((r) => r.ok);
+  box.innerHTML += `<p><b>${p2p && relay ? 'Всё в порядке: должна работать и прямая связь, и запасная.' : relay ? 'Прямая связь недоступна, но игра пойдёт через запасной сервер.' : p2p ? 'Работает только прямая связь — у части сетей может не получиться.' : 'В этой сети связь заблокирована. Попробуйте Wi-Fi, другой браузер или VPN.'}</b></p><p class="small">${esc(navigator.userAgent)}</p>`;
+  btn.disabled = false;
+};
 $('#mpCreate').onclick = async () => {
   cfg.myName = ($('#mpName').value || '').trim().slice(0, 24) || 'Хост'; save();
   if (!(await NET.available())) return toast('Совместная игра здесь недоступна: откройте версию игры с хостинга');
@@ -4892,7 +5074,7 @@ function hostMsg(pid, m) {
   }
 }
 let gN = 0, resyncAsked = false, netDesync = 0;
-if (/(^|[#&])local\b/.test(location.hash)) window.__kik = { S: () => S, RUN: () => RUN, humanTurn: () => humanTurn(), busy: () => busy, human: (c) => human(c), next: () => AI.nextCommand(S), desync: () => netDesync, hash: () => S && stateHash(S) };
+if (/(^|[#&])(local|test)\b/.test(location.hash)) window.__kik = { S: () => S, RUN: () => RUN, humanTurn: () => humanTurn(), busy: () => busy, human: (c) => human(c), next: () => AI.nextCommand(S), desync: () => netDesync, hash: () => S && stateHash(S) };
 function guestMsg(m) {
   if (m.t === 'lobby') { LOBBY = m.lobby; ONLINE = m.online || []; if (!RUN || !RUN.mp) { showOnly('mLobby'); renderLobby(); } return; }
   if (m.t === 'samepid') { const room = NET.room; NET.leave(); freshTabPid(); return guestJoin(room); }
