@@ -60,6 +60,7 @@ h1,h2,h3{font-family:'Alegreya SC',Georgia,serif;font-weight:700;margin:0;line-h
 .tok.leap{transition:transform .3s cubic-bezier(.3,-.4,.5,1.4)}.tok.leap .disc{animation:leapUp .3s ease-in-out}
 @keyframes leapUp{50%{scale:1.25;filter:drop-shadow(0 14px 8px #0008)}}
 .tok.st-prone .disc{transform:rotate(80deg) scale(.92)}
+.tok.st-hidden .disc{opacity:.45;filter:grayscale(.4);border-style:dashed}
 .tok.noanim{transition:none}
 .disc{position:absolute;inset:11%;border-radius:50%;display:grid;place-items:center;border:3px solid var(--rim);
   background:radial-gradient(circle at 35% 30%,var(--hi),var(--base) 70%);box-shadow:0 5px 8px #000a,inset 0 -3px 6px #0006,inset 0 2px 3px #ffffff40}
@@ -602,9 +603,9 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
     studded:      { name: 'Проклёпанная кожа', type: 'light', base: 12, dexMax: 99 },
     hide:         { name: 'Шкурный доспех', type: 'medium', base: 12, dexMax: 2 },
     chainShirt:   { name: 'Кольчужная рубаха', type: 'medium', base: 13, dexMax: 2, metal: true },
-    scaleMail:    { name: 'Чешуйчатый доспех', type: 'medium', base: 14, dexMax: 2, metal: true },
-    chainMail:    { name: 'Кольчуга', type: 'heavy', base: 16, dexMax: 0, str: 13, metal: true },
-    splint:       { name: 'Наборный доспех', type: 'heavy', base: 17, dexMax: 0, str: 15, metal: true },
+    scaleMail:    { name: 'Чешуйчатый доспех', type: 'medium', base: 14, dexMax: 2, metal: true, stealthDis: true },
+    chainMail:    { name: 'Кольчуга', type: 'heavy', base: 16, dexMax: 0, str: 13, metal: true, stealthDis: true },
+    splint:       { name: 'Наборный доспех', type: 'heavy', base: 17, dexMax: 0, str: 15, metal: true, stealthDis: true },
   };
 
   /* ---------- расы (набор BG3) ---------- */
@@ -895,6 +896,17 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
     4: ['orc'],
     5: ['gnoll'],
   };
+
+  /* ---------- навыки чудовищ (Monster Manual): Скрытность и Внимательность ---------- */
+  // если не указано — просто модификатор Ловкости / Мудрости
+  const SKILLS = {
+    goblin: [6, -1], goblinArcher: [6, -1], goblinBoss: [6, -1], bugbear: [6, 0], bugbearChief: [6, 0],
+    ogre: [null, -2], veteran: [null, 2], minotaur: [null, 7], minotaurBoss: [null, 7], hillGiant: [null, 2], kobold: [null, -2],
+    wolf: [4, 3], direWolf: [4, 3], packLeader: [4, 3], giantSpider: [7, 0], ankheg: [null, 1], hellHound: [null, 5], winterWolf: [3, 5],
+    owlbear: [null, 3], owlbearBoss: [null, 3], wight: [4, 3], bulette: [null, 6], buletteBoss: [null, 6],
+    youngWhiteDragon: [3, 6], dragonBoss: [3, 6], troll: [null, 2],
+  };
+  for (const [k, [st, pe]] of Object.entries(SKILLS)) { if (st != null) DND.MONSTERS[k].stealth = st; if (pe != null) DND.MONSTERS[k].perc = pe; }
 
   /* ---------- готовые наборы врагов для свободного боя ---------- */
   // lvl — для какого уровня отряда набор примерно «трудный»
@@ -1353,11 +1365,13 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
     dash:      { name: 'Рывок', icon: '»', cost: 'action', kind: 'dash', target: 'none', desc: 'Действие: ещё столько же движения.' },
     disengage: { name: 'Отход', icon: '↶', cost: 'action', kind: 'disengage', target: 'none', desc: 'Действие: до конца хода уход от врагов не провоцирует атак.' },
     dodge:     { name: 'Уклонение', icon: '⛉', cost: 'action', kind: 'dodge', target: 'none', desc: 'Действие: до вашего хода атаки по вам с помехой, спасброски Ловкости с преимуществом.' },
+    hideAction:{ name: 'Спрятаться', icon: '◐', cost: 'action', kind: 'hide', target: 'none', desc: 'Действие: бросок Скрытности (к20 + Ловкость, + мастерство при навыке) против самой высокой пассивной внимательности врагов. Нужно укрытие рядом или кусты, враг не вплотную. Тяжёлый доспех и крупный размер — помеха. Спрятанного нельзя выбрать целью; первая атака — с преимуществом.' },
+    search:    { name: 'Поиск', icon: '⌕', cost: 'bonus', kind: 'search', target: 'none', desc: 'Бонусное действие: бросок Внимательности (к20 + Мудрость, + мастерство при навыке). Находит спрятавшихся врагов в 4 клетках, которых видно (без стен между вами), если результат не ниже их Скрытности.' },
     escape:    { name: 'Вырваться', icon: '⛓', cost: 'action', kind: 'escape', target: 'none', hiddenUnless: ['grappled', 'restrained'], desc: 'Действие: проверка Силы (или Ловкости против захвата) против СЛ — освободиться из захвата или паутины.' },
     help:      { name: 'Помочь', icon: '☝', cost: 'action', kind: 'help', target: 'downedAlly', range: 1, desc: 'Действие: поднять соседнего упавшего союзника (1 ОЗ).' },
     cunningDash:      { name: 'Хитрый рывок', icon: '»', cost: 'bonus', kind: 'dash', target: 'none', desc: 'Хитрое действие: Рывок бонусным действием.' },
     cunningDisengage: { name: 'Хитрый отход', icon: '↶', cost: 'bonus', kind: 'disengage', target: 'none', desc: 'Хитрое действие: Отход бонусным действием.' },
-    hide:      { name: 'Засада', icon: '◐', cost: 'bonus', kind: 'hide', target: 'none', desc: 'Бонусное действие: спрятаться рядом с укрытием (и не рядом с врагом). Следующая атака — с преимуществом. Пропадает при атаке или уроне.' },
+    hide:      { name: 'Засада', icon: '◐', cost: 'bonus', kind: 'hide', target: 'none', desc: 'Хитрое действие (бонусное): спрятаться — бросок Скрытности против пассивной внимательности врагов. Нужно укрытие рядом. Первая атака — с преимуществом. Пропадает при атаке, уроне или на открытом месте на виду.' },
     nimbleDisengage: { name: 'Ловкий отход', icon: '↶', cost: 'bonus', kind: 'disengage', target: 'none', desc: 'Проворный побег: Отход бонусным действием.' },
     nimbleHide: { name: 'Юркнуть в тень', icon: '◐', cost: 'bonus', kind: 'hide', target: 'none', desc: 'Проворный побег: спрятаться бонусным действием.' },
     aggressive: { name: 'Агрессия', icon: '»', cost: 'bonus', kind: 'dash', target: 'none', desc: 'Бонусным действием: ещё одно перемещение к врагу.' },
@@ -1511,6 +1525,7 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
       name: spec.name || cls.name, emblem: cls.emblem, size: race.size,
       baseStats: base, stats, prof, maxHp, ac, speed, saves: cls.saves.slice(),
       armorName: armor.name + (shield ? ' + щит' : ''), metalArmor: !!armor.metal, style,
+      stealthProf: spec.cls === 'rogue' ? 2 : 0, percProf: spec.race === 'elf', stealthDis: !!armor.stealthDis,
       resist: [...(race.resist || []), ...((sub && sub.resist) || []), ...M.resist],
       saveBonus: M.save, initBonus: M.initiative, equip: Object.assign({}, equip),
       traits: {}, res: { slots: [0, 0, 0, 0], charges: {} }, abil: {}, order: [], warnings,
@@ -1625,7 +1640,10 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
     }
     unit.ac += acItems;
     // общие действия
-    ['dash', 'disengage', 'dodge', 'help', 'escape'].forEach(common);
+    ['dash', 'disengage', 'dodge', 'help', 'escape', 'hideAction', 'search'].forEach(common);
+    if (spec.cls === 'rogue') unit.features.push('Экспертиза: Скрытность (двойное мастерство)');
+    if (spec.race === 'elf') unit.features.push('Острые чувства: навык Внимательности');
+    if (armor.stealthDis) unit.features.push(armor.name + ': помеха к Скрытности');
     return unit;
   }
 
@@ -1699,7 +1717,10 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
     if (unit.traits.aggressive) put(Object.assign({ id: 'aggressive' }, COMMON.aggressive));
     if (unit.traits.martialAdvantage) unit.features.push(TRAIT_RU.martialAdvantage);
     if (unit.extraAttacks) unit.features.push(`Мультиатака: ${unit.extraAttacks + 1} удара за ход`);
-    ['dash', 'disengage', 'dodge', 'escape'].forEach((id) => put(Object.assign({ id }, COMMON[id])));
+    ['dash', 'disengage', 'dodge', 'escape', 'search'].forEach((id) => put(Object.assign({ id }, COMMON[id])));
+    if (!unit.traits.nimbleEscape) put(Object.assign({ id: 'hideAction' }, COMMON.hideAction));
+    if (m.stealth != null) unit.stealthBonus = m.stealth;
+    if (m.perc != null) unit.percBonus = m.perc;
     return unit;
   }
 
@@ -1769,9 +1790,19 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
   function removeEffect(u, id) { u.effects = u.effects.filter((e) => e.id !== id); }
   const incapacitated = (u) => !conscious(u) || hasEffect(u, 'paralyzed');
   const immobile = (u) => hasEffect(u, 'grappled') || hasEffect(u, 'restrained');
+  /* скрытность и внимательность */
+  const stealthBonus = (u) => u.stealthBonus != null ? u.stealthBonus : mod(u.stats.dex) + Math.round((u.stealthProf || 0) * u.prof);
+  const stealthDis = (u) => !!u.stealthDis || SIZE_RANK[u.size] >= SIZE_RANK.L;
+  const percBonus = (u) => u.percBonus != null ? u.percBonus : mod(u.stats.wis) + (u.percProf ? u.prof : 0);
+  const passivePerc = (u) => 10 + percBonus(u);
+  const SEARCH_R = 4;
+  // кто может заметить спрятавшегося: в сознании, видит его (с учётом препятствий)
+  const watchers = (s, u) => s.units.filter((o) => !o.dead && hostile(o, u) && !incapacitated(o) && hasLOS(s, o, u));
+  const hiddenFrom = (s, viewer, t) => hostile(viewer, t) && hasEffect(t, 'hidden');
   const enemiesAdjacent = (s, u, pos) => s.units.filter((o) => !incapacitated(o) && hostile(o, u) && cheb(o, pos || u) <= 1);
   const nextToObstacle = (s, p) => (p.sz || 1) === 1 && DIRS.some(([dx, dy]) => givesCover(s, p.x + dx, p.y + dy));
   const canHideAt = (s, p) => nextToObstacle(s, p) || !!(terrainAt(s, p.x, p.y) || {}).hide || !!(p.traits && p.traits.hideAnywhere);
+  const hideSpot = (s, u) => canHideAt(s, u) || !!(u.traits.stealthy && s.units.some((o) => o !== u && !o.dead && cheb(o, u) <= 1 && SIZE_RANK[o.size] > SIZE_RANK[u.size]));
   // проходимость и цена клетки с учётом предметов (кольцо хождения по воде, свободы действий)
   const blocksMoveFor = (s, u, x, y) => { const t = terrainAt(s, x, y); if (!t) return true; if (t.id === 'deep' && u.traits.waterWalk) return false; return !t.move; };
   const moveCostFor = (s, u, x, y) => { const t = terrainAt(s, x, y); if (u.traits.freeAction || (u.traits.waterWalk && (t.id === 'shallow' || t.id === 'deep'))) return 1; return t.cost || 1; };
@@ -1943,6 +1974,7 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
     }
     if (type && tgt.resist.includes(type)) { amount = Math.floor(amount / 2); resisted = true; }
     removeEffect(tgt, 'hidden');
+    if (src && src !== tgt && hostile(src, tgt) && amount > 0) { tgt.grudge = tgt.grudge || {}; tgt.grudge[src.id] = (tgt.grudge[src.id] || 0) + amount; } // кто сильнее всех ранил
     if (tgt.downed) {
       tgt.stable = false;
       tgt.ds.f += crit ? 2 : 1;
@@ -2020,6 +2052,14 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
     if (hasEffect(att, 'restrained')) dis.push('атакующий опутан');
     if (ab.advIfGrappled && (getEffect(tgt, 'grappled') || {}).src === att.id) adv.push('цель в захвате');
     if (hasEffect(att, 'reckless') && !ab.ranged) adv.push('безрассудная атака');
+    // окружение: союзник атакующего с противоположной стороны цели, или вокруг цели трое и больше противников
+    if (!ab.ranged && cheb(att, tgt) <= 1 && !tgt.downed) {
+      const foes = s.units.filter((o) => !o.dead && hostile(o, tgt) && !incapacitated(o) && cheb(o, tgt) <= 1);
+      const side = (o) => { const n = szOf(tgt), m = szOf(o); return [o.x + m - 1 < tgt.x ? -1 : o.x > tgt.x + n - 1 ? 1 : 0, o.y + m - 1 < tgt.y ? -1 : o.y > tgt.y + n - 1 ? 1 : 0]; };
+      const [ax, ay] = side(att);
+      if (foes.some((o) => o !== att && (() => { const [ox, oy] = side(o); return (ax || ay) && ox === -ax && oy === -ay; })())) adv.push('окружение: союзник с другой стороны');
+      else if (foes.length >= 3) adv.push(`окружение: рядом с целью ${foes.length} противника`);
+    }
     if (hasEffect(tgt, 'reckless')) adv.push('цель атакует безрассудно и открывается');
     if (att.size === 'S' && ab.heavy) dis.push('маленький размер и тяжёлое оружие');
     if (tgt.traits.displacement && !tgt.dispBroken && !incapacitated(tgt)) dis.push('Плащ смещения сбивает прицел');
@@ -2278,6 +2318,9 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
     if (ab.notWhileGrappling && grappling(s, u)) return { ok: false, reason: 'Пока держит добычу — нельзя' };
     switch (ab.kind) {
       case 'disengage': if (hasEffect(u, 'disengaged')) return { ok: false, reason: 'Уже в отходе' }; break;
+      case 'search':
+        if (!s.units.some((o) => !o.dead && hiddenFrom(s, u, o) && cheb(o, u) <= SEARCH_R && hasLOS(s, u, o))) return { ok: false, reason: `Рядом (${SEARCH_R} кл.) никто не прячется` };
+        break;
       case 'hide':
         if (hasEffect(u, 'hidden')) return { ok: false, reason: 'Уже спрятаны' };
         if (enemiesAdjacent(s, u).length) return { ok: false, reason: 'Рядом враг' };
@@ -2302,6 +2345,7 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
     const t = ab.target;
     if (t === 'enemy' && !hostile(u, tgt)) return { ok: false, reason: 'Это союзник' };
     if ((t === 'ally' || t === 'allies') && hostile(u, tgt)) return { ok: false, reason: 'Это враг' };
+    if (t === 'enemy' && hiddenFrom(s, u, tgt)) return { ok: false, reason: 'Цель спряталась — сначала найдите её («Поиск»)' };
     if (t === 'downedAlly' && (hostile(u, tgt) || !tgt.downed)) return { ok: false, reason: 'Нужен упавший союзник' };
     if (['heal', 'healMulti'].includes(ab.kind) && !tgt.downed && tgt.hp >= tgt.maxHp) return { ok: false, reason: 'Здоровье полное' };
     if (ab.kind === 'buff' && (tgt.downed || hasEffect(tgt, ab.effect))) return { ok: false, reason: tgt.downed ? 'Без сознания' : 'Уже действует' };
@@ -2550,7 +2594,29 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
       case 'dash': if (!immobile(u)) u.move += u.speedNow; log(ev, `${u.name}: ${ab.name} (+${u.speedNow} кл.).`); break;
       case 'disengage': addEffect(u, { id: 'disengaged', expires: { at: 'turnEnd', unit: u.id, skip: 0 } }); log(ev, `${u.name}: ${ab.name} — можно отходить без атак по возможности.`); break;
       case 'dodge': addEffect(u, { id: 'dodge', expires: { at: 'turnStart', unit: u.id, skip: 0 } }); log(ev, `${u.name} уходит в глухую оборону.`); break;
-      case 'hide': addEffect(u, { id: 'hidden' }); ev.push({ t: 'float', unit: u.id, text: 'Спрятался', color: 'info' }); log(ev, `${u.name} прячется.`); break;
+      case 'hide': {
+        // бросок Скрытности против самой высокой пассивной внимательности врагов
+        const dis = stealthDis(u), r = d20(s, u, false, dis), b = stealthBonus(u), total = r.nat + b + r.bless;
+        const foes = s.units.filter((o) => !o.dead && hostile(o, u) && conscious(o));
+        const best = foes.reduce((m, o) => (passivePerc(o) > (m ? passivePerc(m) : -1) ? o : m), null);
+        const dc = best ? passivePerc(best) : 0, ok = total >= dc;
+        const why = dis ? (SIZE_RANK[u.size] >= SIZE_RANK.L ? ' (помеха: слишком крупный)' : ' (помеха: доспех гремит)') : '';
+        log(ev, `${u.name} пытается спрятаться: Скрытность ${r.txt} ${fmtB(b) || '+0'} = ${total}${why} против внимательности ${dc}${best ? ` (${best.name})` : ''} — ${ok ? 'спрятался.' : 'заметили.'}`, ok ? 'good' : 'bad');
+        if (ok) { addEffect(u, { id: 'hidden', stealth: total }); ev.push({ t: 'float', unit: u.id, text: 'Спрятался · ' + total, color: 'info' }); }
+        else ev.push({ t: 'float', unit: u.id, text: 'Заметили', color: 'miss' });
+        break;
+      }
+      case 'search': {
+        const r = d20(s, u, false, false), b = percBonus(u), total = r.nat + b + r.bless;
+        const found = [], missed = [];
+        for (const o of s.units) {
+          if (o.dead || !hiddenFrom(s, u, o) || cheb(o, u) > SEARCH_R || !hasLOS(s, u, o)) continue;
+          const st = getEffect(o, 'hidden').stealth || 0;
+          if (total >= st) { removeEffect(o, 'hidden'); found.push(o); ev.push({ t: 'float', unit: o.id, text: 'Найден', color: 'bad' }); } else missed.push(o);
+        }
+        log(ev, `${u.name} осматривается (${SEARCH_R} кл.): Внимательность ${r.txt} ${fmtB(b) || '+0'} = ${total}. ${found.length ? 'Найдены: ' + found.map((o) => o.name).join(', ') + '.' : 'Никого не заметил.'}`, found.length ? 'good' : 'info');
+        break;
+      }
       case 'help': log(ev, `${u.name} поднимает ${tgt.name}.`, 'good'); heal(s, tgt, 1, ev); break;
       case 'actionSurge': u.actions++; ev.push({ t: 'float', unit: u.id, text: '+Действие', color: 'info' }); log(ev, `${u.name}: Всплеск действий!`); break;
       case 'escape': {
@@ -2663,7 +2729,17 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
     const sz = szOf(u);
     for (const c0 of r.path) {
       const c = { x: c0.x, y: c0.y, sz };
-      const provokers = hasEffect(u, 'disengaged') ? [] : s.units.filter((o) => hostile(o, u) && threatens(o) && cheb(o, u) <= reachOf(o) && cheb(o, c) > reachOf(o));
+      const leaving = s.units.filter((o) => !o.dead && hostile(o, u) && conscious(o) && meleeAbils(o).length && cheb(o, u) <= reachOf(o) && cheb(o, c) > reachOf(o));
+      const provokers = hasEffect(u, 'disengaged') ? [] : leaving.filter((o) => threatens(o));
+      // почему атаки не было — подсказка над тем, кто мог ударить
+      for (const o of leaving) {
+        if (provokers.includes(o)) continue;
+        const why = hasEffect(u, 'disengaged') ? 'отход' : incapacitated(o) ? null : hasEffect(o, 'noReaction') ? 'нет реакции (электрошок)' : o.reaction <= 0 ? 'реакция уже потрачена' : null;
+        if (!why) continue;
+        flush();
+        ev.push({ t: 'float', unit: o.id, text: 'Без атаки: ' + why, color: 'miss' });
+        log(ev, `${u.name} выходит из досягаемости ${o.name} — атаки по возможности нет: ${why}.`, 'info');
+      }
       if (provokers.length) {
         flush();
         for (const o of provokers) { if (!conscious(u)) break; o.reaction = 0; resolveAttack(s, o, u, bestMelee(o), ev, { reaction: true }); }
@@ -2673,6 +2749,10 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
       const prev = { x: u.x, y: u.y, sz };
       let sc = 1; for (const q of cellsOf(u, c)) sc = Math.max(sc, moveCostFor(s, u, q.x, q.y));
       u.x = c.x; u.y = c.y; u.move -= sc; u.movedThisTurn = (u.movedThisTurn || 0) + 1; seg.push({ x: c.x, y: c.y });
+      if (hasEffect(u, 'hidden') && !hideSpot(s, u)) { // вышел на открытое место
+        const w = watchers(s, u);
+        if (w.length) { removeEffect(u, 'hidden'); flush(); ev.push({ t: 'float', unit: u.id, text: 'Замечен', color: 'miss' }); log(ev, `${u.name} выходит на открытое место — ${w[0].name} замечает.`, 'info'); }
+      }
       for (const o of auraOwners(s, u)) {
         const g = getEffect(o, 'spiritGuardians');
         if (cheb(o, prev) > g.radius && cheb(o, c) <= g.radius) { flush(); auraHit(s, o, u, ev); }
@@ -2707,6 +2787,8 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
   function startTurn(s, ev) {
     const u = current(s);
     s.turnNo++;
+    u.turnPos = { x: u.x, y: u.y, sz: szOf(u) };
+    u.engaged = s.units.filter((o) => !o.dead && hostile(o, u) && conscious(o) && cheb(o, u) <= 1).map((o) => o.id);
     u.actions = 1; u.bonus = u.bonusActions; u.reaction = 1; u.sneakUsed = false; u.martialUsed = false; u.attacksLeft = 0; u.attackedThisTurn = false; u.movedThisTurn = 0;
     processExpiry(s, u.id, 'turnStart');
     checkHolds(s);
@@ -2777,7 +2859,7 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
   function createBattle(opts) {
     const seed = opts.seed != null ? opts.seed : Math.floor(Math.random() * 1e9);
     const map = DND.resolveMap(opts.map);
-    const s = { version: 3, seed, rng: seed | 0, round: 1, turnIdx: 0, turnNo: 0, winner: null, mode: opts.mode || 'pve', level: opts.level || 1,
+    const s = { version: 3, seed, rng: seed | 0, round: 1, turnIdx: 0, turnNo: 0, winner: null, mode: opts.mode || 'pve', level: opts.level || 1, aiStyle: opts.aiStyle || 'smart',
       teams: { A: { name: opts.teams.A.name }, B: { name: opts.teams.B.name } },
       map: { name: map.name, theme: map.theme }, w: map.grid[0].length, h: map.grid.length, grid: map.grid.slice(), units: [], order: [],
       stash: { A: Object.assign({}, (opts.stash && opts.stash.A) || {}), B: Object.assign({}, (opts.stash && opts.stash.B) || {}) } };
@@ -2911,7 +2993,7 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
   const API = {
     EFFECT_RU, extractParty, terrainAt, blocksMoveFor, blocksMove, blocksSight, elevAt, canHideAt, inBounds, createBattle, setupBattle, apply, current, unitById, unitAt, reachable, canUse, validTarget, validCell, targetsFor,
     preview, areaPreview, areaCells, hasEffect, getEffect, hasLOS, coverBonus, cheb, mod, conscious, incapacitated, hostile, enemiesAdjacent,
-    nextToObstacle, saveMod, acOf, lowestSlot, ck, getAb, withPos, reachOf, avgFull, leapPreview, cellsOf, covers, immobile, szOf,
+    nextToObstacle, saveMod, acOf, lowestSlot, ck, getAb, withPos, reachOf, avgFull, leapPreview, cellsOf, covers, immobile, szOf, stealthBonus, stealthDis, passivePerc, percBonus, hiddenFrom, SEARCH_R,
   };
   DND.__extract = extractParty;
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
@@ -2939,6 +3021,25 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
     if (t.downed) return t.kind === 'hero' ? 2 : 0;
     let v = Math.min(exp, t.hp + 3);
     if (exp >= t.hp) v += 4;
+    return v;
+  }
+  // Как чудовище выбирает цель (а не только «по кому больше урона»):
+  //  звери (Интеллект ≤ 4) бьют ближайшего, громилы почти тоже, хитрые (Инт ≥ 10) охотятся на слабых;
+  //  связанный боем держится своего противника; злится на того, кто нанёс больше урона.
+  //  На «Тактике» и «Доблести» — без поблажек, как раньше.
+  function focus(s, u, t, v, pr) {
+    if (u.kind !== 'monster' || t.downed || !(v > 0)) return v;
+    const style = s.aiStyle || 'smart';
+    if (style === 'cruel') return v;
+    const kill = pr.expected >= t.hp;
+    const mind = u.stats.int <= 4 ? 'beast' : u.stats.int >= 10 ? 'cunning' : 'brute';
+    const d = Math.max(0, E.cheb(u.turnPos || u, t) - 1);
+    if (style === 'dumb' || mind === 'beast') v -= 1.0 * d;
+    else if (mind === 'brute') v -= 0.5 * d;
+    else v -= 0.15 * d;
+    if (u.engaged && u.engaged.length && !u.engaged.includes(t.id) && !kill) v *= mind === 'cunning' && style !== 'dumb' ? 0.75 : 0.5;
+    const g = u.grudge;
+    if (g) { const top = Object.keys(g).sort((a, b) => g[b] - g[a])[0]; if (top === t.id) v += mind === 'cunning' ? 1 : 2.5; }
     return v;
   }
   function areaValue(u, pr, ab) {
@@ -2991,6 +3092,7 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
                 if (!E.validTarget(s, u, id, t).ok) continue;
                 const pr = E.preview(s, u, id, t);
                 let v = a.kind === 'hold' ? (t.downed ? 0 : pr.pFail * (6 + Math.min(t.hp, 30) * 0.35)) : enemyValue(t, pr.expected);
+                v = focus(s, u, t, v, pr);
                 if (pr.shieldRisk) v *= 0.8;
                 push({ cell, id, targetId: t.id, value: v - slotCost(a) - concPen + base });
               }
@@ -3059,6 +3161,14 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
     } finally { u.actions = saved; }
   }
 
+  // шанс спрятаться: Скрытность против лучшей пассивной внимательности врагов
+  function hideChance(s, u) {
+    const dc = Math.max(0, ...s.units.filter((o) => !o.dead && E.hostile(o, u) && E.conscious(o)).map((o) => E.passivePerc(o)));
+    const need = dc - E.stealthBonus(u);
+    let p = Math.max(0, Math.min(1, (21 - need) / 20));
+    if (E.stealthDis(u)) p *= p;
+    return p;
+  }
   function nearestEnemyDist(s, u, pos) {
     let d = Infinity;
     for (const o of s.units) if (E.conscious(o) && E.hostile(o, u)) d = Math.min(d, E.cheb(o, pos));
@@ -3137,6 +3247,8 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
       for (const id of ['mistyStepRace', 'mistyStep']) if (can(id)) { const c = teleportCell(s, u, id); if (c) return use(id, { cell: { x: c.x, y: c.y } }); }
       if (u.move > 0) { const dis = ['nimbleDisengage', 'cunningDisengage'].find(can); if (dis) return use(dis); }
     }
+    // 3а. Кто-то спрятался рядом — поискать (бонусное действие)
+    if (u.bonus > 0 && can('search')) return use('search');
     // 3б. Схватили или опутали — вырываться, если толком нечем ответить
     if (u.actions > 0 && can('escape')) {
       const best = actionOptions(s, u, false)[0];
@@ -3182,7 +3294,7 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
       }
       if (u.move > 0 && (u.role === 'skirmisher' || isFragile(u))) { const r = retreatCell(s, u); if (r) return cmd('move', { to: { x: r.x, y: r.y } }); }
       const hide = ['hide', 'nimbleHide'].find(can);
-      if (hide) return use(hide);
+      if (hide && hideChance(s, u) >= 0.3) return use(hide);
       return cmd('endTurn');
     }
     // 7. Целей нет — сближаемся
@@ -3438,6 +3550,7 @@ details.feat{margin-top:10px;font-size:14px;color:#d8ccb7}details.feat summary{c
     run.party.forEach((h, i) => { if (!h.dead) members.push({ hero: Object.assign({}, h.spec, { level: run.level }), partyIndex: i, carry: { hp: h.hp, slots: h.slots, charges: h.charges } }); });
     const opts = {
       seed: Math.floor(rnd(run) * 1e9), mode: 'tower', level: run.level, map: pickMap(run, node, list),
+      aiStyle: { explorer: 'dumb', balanced: 'smart', tactician: 'cruel', honour: 'cruel' }[run.difficulty] || 'smart',
       teams: { A: { name: 'Отряд', members, startEffects: run.blessing ? [run.blessing.effect] : [] }, B: { name: node.type === 'boss' ? (bossPack(run, node).lair || 'Логово босса') : node.type === 'elite' ? 'Элита' : 'Чудовища', members: list.map((k) => ({ monster: k })) } },
       monsterMods: Object.assign({}, DIFFICULTY[run.difficulty].monsters, node.type === 'boss' ? { hpMult: (DIFFICULTY[run.difficulty].monsters.hpMult || 1) * (1 + (ACT_SCALE[act(run.floor)] - 1) / 2) } : {}),
       stash: { A: Object.assign({}, run.stash) },
@@ -4365,7 +4478,7 @@ function renderTokens(noanim) {
     let el = tokEl(u.id);
     if (u.dead) { if (el) el.remove(); continue; }
     if (!el) { el = document.createElement('div'); el.id = 't_' + u.id; el.innerHTML = discHTML(u) + '<div class="hpb"><i></i></div><div class="fxi"></div>'; wrap.appendChild(el); noanim = true; }
-    el.className = `tok ${u.team}${u.boss ? ' boss' : ''}${(u.sz || 1) > 1 ? ' big' : ''}${E.hasEffect(u, 'prone') ? ' st-prone' : ''}${u === curU() ? ' cur' : ''}${u.downed ? ' downed' : ''}${noanim ? ' noanim' : ''}`;
+    el.className = `tok ${u.team}${u.boss ? ' boss' : ''}${(u.sz || 1) > 1 ? ' big' : ''}${E.hasEffect(u, 'prone') ? ' st-prone' : ''}${E.hasEffect(u, 'hidden') ? ' st-hidden' : ''}${u === curU() ? ' cur' : ''}${u.downed ? ' downed' : ''}${noanim ? ' noanim' : ''}`;
     el.style.setProperty('--sz', u.sz || 1);
     placeTok(el, u.x, u.y); setHp(u.id, u.hp);
     const fx = u.effects.filter((e) => EFFECT_ICON[e.id]).map((e) => `<span>${EFFECT_ICON[e.id]}</span>`);
@@ -4573,7 +4686,7 @@ function renderCard() {
   res.push(`<span>${pip('react', u.reaction > 0)}Реакция</span>`);
   res.push(`<span>Движение <b style="color:var(--ink)">${u.move}</b>/${u.speedNow}</span>`);
   const sl = slotsText(u); if (sl) res.push(`<span>Ячейки <b style="color:var(--hot)">${sl}</b></span>`);
-  const fx = u.effects.filter((e) => E.EFFECT_RU[e.id]).map((e) => `<span class="badge">${EFFECT_ICON[e.id] || ''} ${esc(E.EFFECT_RU[e.id])}</span>`).join('');
+  const fx = u.effects.filter((e) => E.EFFECT_RU[e.id]).map((e) => `<span class="badge">${EFFECT_ICON[e.id] || ''} ${esc(E.EFFECT_RU[e.id])}${e.id === 'hidden' && e.stealth ? ' · Скрытность ' + e.stealth : ''}</span>`).join('');
   const conc = u.conc ? `<span class="badge conc">◈ Концентрация: ${esc(u.conc.name)}</span>` : '';
   const both = cfg.ctrl.A === 'human' && cfg.ctrl.B === 'human';
   const ctl = controllerOf(u);
@@ -4600,7 +4713,9 @@ function renderBar() {
     stEl.innerHTML = `Ходит <b>${esc(u.name)}</b> (${by})…`; return;
   }
   const groups = { main: [], bonus: [], free: [] };
-  u.order.forEach((id) => { const a = u.abil[id], c = a.cost; if (a.hiddenUnless && !a.hiddenUnless.some((e) => E.hasEffect(u, e))) return; (c === 'bonus' ? groups.bonus : c === 'free' ? groups.free : groups.main).push(id); });
+  u.order.forEach((id) => { const a = u.abil[id], c = a.cost; if (a.hiddenUnless && !a.hiddenUnless.some((e) => E.hasEffect(u, e))) return;
+    if (a.kind === 'search' && !S.units.some((o) => !o.dead && E.hiddenFrom(S, u, o))) return; /* искать некого */
+    if (id === 'hideAction' && (u.abil.hide || u.abil.nimbleHide)) return; /* у плута есть быстрая версия */ (c === 'bonus' ? groups.bonus : c === 'free' ? groups.free : groups.main).push(id); });
   const shown = [...groups.main, ...groups.bonus, ...groups.free];
   const btn = (id) => {
     const ab = u.abil[id], ok = E.canUse(S, u, id).ok, i = shown.indexOf(id);
