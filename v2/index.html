@@ -1,0 +1,1610 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Клетка и кость v2 — прототип боя</title>
+<style>
+:root{--bg:#17110d;--panel:#241a14;--panel2:#2e221a;--line:#4a3a2c;--ink:#f3e7d3;--muted:#b9a68d;--hot:#ffcf7a;--good:#8fe0a6;--bad:#ff8a7a;--shield:#9fd3ff;
+--fire:#ff7a45;--water:#4fa3ff;--air:#bfe8ff;--earth:#c79a5b;--c:64px}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(circle at 30% 0,#2b1f17,#120c09 70%);color:var(--ink);font:15px/1.4 Georgia,'Times New Roman',serif;min-height:100vh}
+button{font:inherit;color:inherit;cursor:pointer}
+header{display:flex;align-items:center;gap:12px;padding:12px 18px;flex-wrap:wrap}
+header h1{margin:0;font-size:22px;letter-spacing:.5px}
+header h1 small{display:block;font-size:12px;color:var(--muted);letter-spacing:0}
+header .sp{flex:1}
+.btn{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 14px;min-height:40px}
+.btn:hover{border-color:#7a6048}.btn.on{border-color:var(--hot);color:var(--hot)}
+.btn.pri{background:linear-gradient(#8a4b2a,#5c2f19);border-color:#c27a4b}
+.btn:disabled{opacity:.45;cursor:default}
+main{display:grid;grid-template-columns:auto minmax(320px,1fr);gap:16px;padding:0 18px 18px;align-items:start}
+@media (max-width:980px){main{grid-template-columns:1fr}:root{--c:min(11vw,60px)}}
+.boardWrap{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px}
+#board{position:relative;width:calc(var(--c)*8);height:calc(var(--c)*8);user-select:none}
+.cell{position:absolute;width:var(--c);height:var(--c);border:1px solid #00000040;background:#3a3026}
+.cell.alt{background:#352b22}
+.cell.rock{background:repeating-linear-gradient(45deg,#4d4236,#4d4236 6px,#40362c 6px,#40362c 12px)}
+.cell.exit{box-shadow:inset 0 0 0 3px #8fe0a6cc;background-image:linear-gradient(90deg,transparent 60%,#8fe0a633)}
+.cell.exit::before{content:'⇥';position:absolute;right:4px;top:2px;color:#8fe0a6;font-size:13px}
+.cell .sf{position:absolute;inset:0}
+.cell .wall{position:absolute;inset:8%;background:linear-gradient(#8a7a66,#5d5043);border:2px solid #2d241b;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:12px;color:#fff}
+.cell.reach::after{content:attr(data-cost);position:absolute;right:3px;bottom:1px;font-size:11px;color:var(--hot)}
+.cell.reach{box-shadow:inset 0 0 0 2px #ffcf7a55;cursor:pointer}
+.cell.tgt{box-shadow:inset 0 0 0 3px #ffcf7acc;cursor:pointer}
+.cell.area{background-image:linear-gradient(#ffcf7a40,#ffcf7a40)}
+.cell.bomb{background-image:repeating-linear-gradient(-45deg,#ff4a3a55,#ff4a3a55 5px,transparent 5px,transparent 10px)}
+.tok{position:absolute;width:var(--c);height:var(--c);transition:transform .22s ease;pointer-events:none;z-index:3}
+.tok .disc{position:absolute;inset:10%;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:calc(var(--c)*.36);border:3px solid #000;box-shadow:0 3px 6px #0008}
+.tok.A .disc{background:radial-gradient(#3d6b8f,#1f3a52);border-color:#9fd3ff}
+.tok.B .disc{background:radial-gradient(#8f3d3d,#521f1f);border-color:#ff9c8e}
+.tok.cart .disc{background:radial-gradient(#8f7a3d,#52441f);border-color:#ffd27a;border-radius:20%}
+.tok.sel .disc{box-shadow:0 0 0 3px var(--hot),0 0 14px var(--hot)}
+.tok.down .disc{filter:grayscale(1) brightness(.6)}
+.tok .el{position:absolute;left:2%;top:2%;width:34%;height:34%;border-radius:50%;border:2px solid #000;font-size:11px;display:flex;align-items:center;justify-content:center}
+.tok .hp{position:absolute;left:10%;right:10%;bottom:2%;height:6px;background:#000a;border-radius:3px;overflow:hidden}
+.tok .hp i{display:block;height:100%;background:var(--good)}.tok.B .hp i{background:#ff6a5a}
+.tok .sh{position:absolute;right:0;top:0;background:#1d4a6e;border:1px solid var(--shield);border-radius:6px;font-size:11px;padding:0 3px}
+.tok .sts{position:absolute;left:0;bottom:12%;display:flex;gap:1px;font-size:11px}
+.tok .sts span{background:#000b;border-radius:4px;padding:0 2px}
+.tok .intent{position:absolute;left:50%;top:-14px;transform:translateX(-50%);background:#2a0e0b;border:1px solid #ff8a7a;border-radius:8px;padding:0 5px;font-size:12px;white-space:nowrap;z-index:4}
+.tok .intent.tg{border-color:var(--hot);color:var(--hot)}
+.tok .ldr{position:absolute;right:4%;bottom:14%;font-size:14px}
+.float{position:absolute;z-index:9;font-weight:bold;pointer-events:none;animation:fl 1s ease-out forwards;text-shadow:0 1px 2px #000;font-size:15px}
+.float.dmg{color:var(--bad)}.float.good{color:var(--good)}.float.shield{color:var(--shield)}.float.info{color:var(--hot)}.float.miss{color:#ccc}.float.bad{color:var(--bad)}
+@keyframes fl{from{transform:translate(-50%,0);opacity:1}to{transform:translate(-50%,-34px);opacity:0}}
+#lines{position:absolute;inset:0;pointer-events:none;z-index:2}
+.side{display:flex;flex-direction:column;gap:12px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px}
+.heroTabs{display:flex;gap:8px;flex-wrap:wrap}
+.htab{flex:1;min-width:110px;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:8px;text-align:left}
+.htab.sel{border-color:var(--hot);box-shadow:0 0 0 1px var(--hot)}
+.htab b{display:block}.htab small{color:var(--muted)}
+.pips{display:flex;gap:3px;margin-top:4px}.pips i{width:12px;height:12px;border-radius:50%;background:#000;border:1px solid #7a6048}.pips i.on{background:var(--hot)}
+.hand{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.card{width:150px;min-height:150px;border-radius:10px;padding:8px;background:linear-gradient(#3a2b20,#2a1f17);border:2px solid var(--line);text-align:left;display:flex;flex-direction:column;gap:4px;position:relative}
+.card .cost{position:absolute;right:6px;top:6px;width:24px;height:24px;border-radius:50%;background:#000;border:2px solid var(--hot);display:flex;align-items:center;justify-content:center;font-weight:bold}
+.card b{font-size:14px;padding-right:26px;overflow-wrap:anywhere;hyphens:auto}.card small{color:var(--muted);font-size:11px}.card p{margin:0;font-size:12px}
+.card.fire{border-color:var(--fire)}.card.water{border-color:var(--water)}.card.air{border-color:var(--air)}.card.earth{border-color:var(--earth)}
+.card.sel{box-shadow:0 0 0 3px var(--hot);transform:translateY(-4px)}
+.card.off{opacity:.45}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+#status{min-height:22px;color:var(--hot);margin-top:8px;font-size:14px}
+#log{max-height:300px;overflow:auto;font-size:13px}
+#log p{margin:2px 0}#log .round{color:var(--hot);margin-top:6px}#log .big{color:var(--hot);font-weight:bold}#log .good{color:var(--good)}#log .bad{color:var(--bad)}#log .play{color:#d8c6ff}
+.tip{position:fixed;z-index:20;background:#1b130e;border:1px solid var(--line);border-radius:10px;padding:8px 10px;max-width:280px;font-size:13px;pointer-events:none}
+.modal{position:fixed;inset:0;background:#000a;display:none;align-items:center;justify-content:center;z-index:30;padding:16px}
+.modal.show{display:flex}
+.sheet{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;max-width:720px;width:100%;max-height:90vh;overflow:auto}
+.sheet h2{margin-top:0}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:8px 0}
+.row label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)}
+select,input{font:inherit;background:#120c09;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:6px 8px;min-height:38px}
+table{border-collapse:collapse;width:100%;font-size:13px;margin:8px 0}td,th{border:1px solid var(--line);padding:4px 6px;text-align:left}
+.legend{display:flex;gap:6px;flex-wrap:wrap;font-size:12px}.legend span{padding:2px 6px;border-radius:6px;border:1px solid var(--line)}
+</style>
+</head>
+<body>
+<header>
+  <h1>Клетка и кость v2<small>прототип боя: карты, стихии, комбо</small></h1>
+  <span class="sp"></span>
+  <button class="btn" id="bAI">Отряд: игрок</button>
+  <button class="btn" id="bSpeed">Скорость: обычная</button>
+  <button class="btn" id="bRules">Правила</button>
+  <button class="btn pri" id="bNew">Новый бой</button>
+</header>
+<main>
+  <div class="boardWrap">
+    <div id="board"><svg id="lines"></svg></div>
+    <div id="status"></div>
+  </div>
+  <div class="side">
+    <div class="panel">
+      <div class="heroTabs" id="tabs"></div>
+      <div id="heroInfo" class="small" style="margin-top:8px;font-size:13px;color:var(--muted)"></div>
+      <div class="hand" id="hand"></div>
+      <div class="acts" id="acts"></div>
+    </div>
+    <div class="panel"><b id="goalLine"></b><div id="log"></div></div>
+  </div>
+</main>
+<div class="tip" id="tip" hidden></div>
+
+<div class="modal" id="mNew"><div class="sheet">
+  <h2>Новый бой</h2>
+  <div class="row">
+    <label>Цель боя<select id="nGoal"></select></label>
+    <label>Сложность<select id="nDiff"><option value="easy">Лёгкая</option><option value="normal" selected>Обычная</option><option value="hard">Трудная</option></select></label>
+    <label>Номер боя (зерно)<input id="nSeed" type="number" style="width:130px"></label>
+  </div>
+  <div class="row"><label>Враги (пусто — случайно)<span id="nFoes" class="row" style="margin:0"></span></label></div>
+  <div class="row"><label><span><input type="checkbox" id="nAI"> ИИ играет за отряд</span></label></div>
+  <p style="font-size:13px;color:var(--muted)">Отряд: Хальвар (вода, танк), Ирса (воздух, урон), Борга (земля, поддержка). Сначала ходят все герои в любом порядке, потом все враги.</p>
+  <div class="row"><button class="btn pri" id="nGo">В бой</button><button class="btn" id="nClose">Отмена</button></div>
+</div></div>
+
+<div class="modal" id="mRules"><div class="sheet">
+  <h2>Как играть</h2>
+  <p><b>Ход отряда.</b> У каждого героя 4 очка и 4 свежие карты. 1 очко = 2 клетки пути. Базовый удар (1 очко, 3 урона) есть всегда. Поднять лежащего союзника — 2 очка. Карты дают урон, щиты, поверхности и толчки. Несыгранные карты сбрасываются в конце хода; стойка действует до конца боя и уходит из колоды.</p>
+  <p><b>Попадание.</b> Атаки попадают всегда. d20 бросается только на крит: 20 — урон ×2.</p>
+  <p><b>Враги</b> показывают над головой, что сделают в свой ход (и по кому). Наведите на врага — подробности. С 6-го раунда враги звереют: +1 урона каждый раунд.</p>
+  <p><b>Стихии:</b> вода &gt; огонь &gt; воздух &gt; земля &gt; вода. Своей «жертве» существо не боится (×0.5), своей «угрозе» уязвимо (×1.5).</p>
+  <table><tr><th>Встреча</th><th>На клетке</th><th>На существе</th></tr>
+  <tr><td>Огонь + Вода</td><td>Пар: нельзя бить издалека сквозь облако</td><td>оба состояния снимаются</td></tr>
+  <tr><td>Огонь + Земля</td><td>Лава: 4 урона за шаг или ход</td><td>потушен, под ним лава</td></tr>
+  <tr><td>Огонь + Воздух</td><td>Пожар: огонь на соседние клетки</td><td>+2 заряда горения</td></tr>
+  <tr><td>Вода + Земля</td><td>Болото: шаг вдвое дороже</td><td>земля по мокрому — оглушён</td></tr>
+  <tr><td>Вода + Воздух</td><td>Лёд: проезжаешь клетку дальше</td><td>заморожен: пропускает ход</td></tr>
+  <tr><td>Земля + Воздух</td><td>Песчаная буря: дальние атаки −2</td><td>—</td></tr></table>
+  <p>Комбо, которое завершил герой, даёт ему +1 очко (раз в ход). Толчок в стену, существо или край поля — 2 урона обоим. Урон по своим не проходит, а поверхности, толчки и комбо действуют на всех.</p>
+  <p><b>Управление:</b> выберите героя (вкладка или клик по фишке), клик по подсвеченной клетке — идти. Клик по карте — показать цели, клик по цели — сыграть. Esc — отмена.</p>
+  <button class="btn" id="rClose">Понятно</button>
+</div></div>
+
+<script>
+/* =====================================================================
+ * «Клетка и кость v2» — данные по документу «Боевая система v0.1».
+ * Числа — стартовые, подбираются прогонами (tools/sim.js).
+ * ===================================================================== */
+(function (root) {
+  'use strict';
+  const K = root.K2 || (root.K2 = {});
+
+  /* ---------- стихии ---------- */
+  // круг: вода > огонь > воздух > земля > вода
+  K.ELEMENTS = {
+    fire:  { name: 'Огонь', color: '#ff7a45', icon: '🔥︎', state: 'burn',  surface: 'burning', beats: 'air' },
+    water: { name: 'Вода',  color: '#4fa3ff', icon: '💧︎', state: 'wet',   surface: 'puddle',  beats: 'fire' },
+    air:   { name: 'Воздух', color: '#b9e6ff', icon: '🌀︎', state: 'prone', surface: 'whirl',   beats: 'earth' },
+    earth: { name: 'Земля', color: '#c79a5b', icon: '⛰︎', state: 'stun',  surface: 'rocks',   beats: 'water' },
+  };
+  K.EL_ORDER = ['fire', 'water', 'earth', 'air'];
+  // множитель урона стихией el по существу со стихией tgtEl
+  K.elMult = (el, tgtEl) => {
+    if (!el || !tgtEl || el === tgtEl) return 1;
+    if (K.ELEMENTS[tgtEl].beats === el) return 0.5; // цель «побеждает» эту стихию — стойкость
+    if (K.ELEMENTS[el].beats === tgtEl) return 1.5; // стихия побеждает цель — слабость
+    return 1;
+  };
+
+  /* ---------- состояния на существе ---------- */
+  K.STATES = {
+    burn:   { name: 'Горит', icon: '🔥︎', charges: true, desc: 'Каждый ход 1 урона за заряд, потом −1 заряд.' },
+    wet:    { name: 'Мокрый', icon: '💧︎', charges: true, desc: 'Ничего не делает сам, но даёт комбо: воздух — заморозка, земля — оглушение, огонь — пар.' },
+    prone:  { name: 'Сбит с ног', icon: '⤓', control: true, desc: 'В свой ход тратит 1 очко, чтобы встать (враг — не двигается).' },
+    stun:   { name: 'Оглушён', icon: '✦', control: true, desc: 'Пропускает ход.' },
+    frozen: { name: 'Заморожен', icon: '❄︎', control: true, desc: 'Пропускает ход.' },
+    stuck:  { name: 'Увяз', icon: '⚓︎', control: true, desc: 'Не двигается 1 ход.' },
+    pushImmune: { name: 'Каменная кожа', icon: '⛨', desc: 'Не сдвигается толчками до своего следующего хода.' },
+  };
+
+  /* ---------- поверхности на клетках ---------- */
+  K.SURFACES = {
+    burning: { name: 'Огонь', el: 'fire', color: 'rgba(255,110,50,.55)', desc: 'Вошёл или стоишь — загораешься (1 заряд).' },
+    puddle:  { name: 'Лужа', el: 'water', color: 'rgba(70,150,255,.45)', desc: 'Вошёл — промок (1 заряд). Гасит горение.' },
+    rocks:   { name: 'Камни', el: 'earth', color: 'rgba(170,130,80,.55)', desc: 'Низкое укрытие: −2 урона от дальних атак по стоящему.' },
+    whirl:   { name: 'Вихрь', el: 'air', color: 'rgba(200,235,255,.45)', desc: 'В начале хода толкает стоящего на 1 клетку.' },
+    steam:   { name: 'Пар', color: 'rgba(235,235,235,.55)', desc: 'Сквозь облако нельзя бить издалека. Гасит горение.' },
+    lava:    { name: 'Лава', color: 'rgba(255,70,20,.75)', desc: '4 урона за шаг или ход в ней.' },
+    swamp:   { name: 'Болото', color: 'rgba(90,110,60,.65)', desc: 'Шаг стоит вдвое дороже.' },
+    ice:     { name: 'Лёд', color: 'rgba(190,240,255,.65)', desc: 'Вошедший проезжает ещё клетку дальше.' },
+    sand:    { name: 'Песчаная буря', color: 'rgba(220,190,120,.55)', desc: 'Дальние атаки из бури и по стоящим в ней: дальность −2, урон −2.' },
+  };
+  // встреча двух стихий на клетке
+  K.CELL_COMBO = { 'fire+water': 'steam', 'earth+fire': 'lava', 'air+fire': 'wildfire', 'earth+water': 'swamp', 'air+water': 'ice', 'air+earth': 'sand' };
+  K.COMBO_RU = { steam: 'Пар', lava: 'Лава', wildfire: 'Пожар', swamp: 'Болото', ice: 'Лёд', sand: 'Песчаная буря' };
+
+  /* ---------- числа ---------- */
+  K.NUM = {
+    ap: 4, stepsPerAp: 2, hand: 4, strike: 3, liftAp: 2, liftHp: 5, downedTurns: 2,
+    surfaceTtl: 3, wallHp: 6, wallTtl: 3, collide: 2, lava: 4, bombDmg: 8,
+    escalateFrom: 6, critOn: 20, critMult: 2, nativeBonus: 1, enemyHp: 1.15, enemyDmg: 2, exitHold: 2,
+  };
+
+  /* ---------- карты ---------- */
+  // target: adj | lineFirst(n) | lineDir(n) | cone(n) | area2(r) | emptyCell(r) | ally(r) | self | enemiesAround(r) | path(n) | none
+  K.CARDS = {
+    // общие
+    dash:       { name: 'Рывок', type: 'skill', cost: 1, target: 'move', n: 3, common: true, text: 'Переместиться на 3 клетки. Поверхности по пути не действуют.' },
+    regroup:    { name: 'Перегруппировка', type: 'skill', cost: 0, target: 'none', common: true, draw: 1, text: 'Взять 1 карту.' },
+    // Хальвар — вода, танк
+    waterWhip:  { name: 'Водяной хлыст', type: 'attack', el: 'water', cost: 1, target: 'lineFirst', n: 2, dmg: 4, state: { id: 'wet', n: 1 }, text: 'Линия 2: первый враг на линии — 4 урона, мокрый 1.' },
+    wave:       { name: 'Волна', type: 'attack', el: 'water', cost: 2, target: 'lineDir', n: 3, dmg: 3, push: 1, surface: 'puddle', text: 'Линия 3 от себя: 3 урона всем врагам, толчок на 1, лужи на линии.' },
+    waterShield:{ name: 'Водяной щит', type: 'defense', el: 'water', cost: 1, target: 'ally', n: 3, self: true, shield: 6, cleanse: 'burn', text: 'Себе или союзнику в радиусе 3: щит 6, снимает «горит».' },
+    tide:       { name: 'Прилив', type: 'stance', el: 'water', cost: 2, target: 'self', stance: 'tide', text: 'Стойка до конца боя: в начале каждого хода под вами лужа.' },
+    taunt:      { name: 'Провокация', type: 'skill', role: 'tank', cost: 1, target: 'enemiesAround', n: 2, special: 'taunt', text: 'Враги в радиусе 2 меняют намерение: атаковать Хальвара.' },
+    ram:        { name: 'Таран', type: 'attack', role: 'tank', personal: true, cost: 2, target: 'adj', special: 'ram', push: 2, text: 'Соседний враг: урон = половина вашего щита, толчок на 2.' },
+    // Ирса — воздух, урон
+    gust:       { name: 'Порыв', type: 'attack', el: 'air', cost: 1, target: 'lineFirst', n: 3, dmg: 3, push: 2, text: 'Линия 3: первый враг — 3 урона, толчок на 2.' },
+    cuttingWind:{ name: 'Режущий ветер', type: 'attack', el: 'air', cost: 1, target: 'cone', n: 3, dmg: 3, text: 'Конус 3: 3 урона каждому врагу.' },
+    whirlwind:  { name: 'Вихрь', type: 'skill', el: 'air', cost: 2, target: 'area2', n: 4, surface: 'whirl', state: { id: 'prone', n: 1 }, text: 'Квадрат 2×2 в радиусе 4: вихрь на клетках, враги сбиты с ног.' },
+    stormbird:  { name: 'Буревестник', type: 'stance', el: 'air', cost: 2, target: 'self', stance: 'stormbird', text: 'Стойка до конца боя: атаки воздуха толкают на 1 клетку дальше.' },
+    preciseStrike: { name: 'Точный удар', type: 'attack', role: 'dps', cost: 1, target: 'adj', dmg: 6, text: 'Соседний враг: 6 урона.' },
+    bladeDance: { name: 'Танец клинков', type: 'attack', role: 'dps', personal: true, cost: 3, target: 'path', n: 4, dmg: 3, special: 'dance', text: 'Пробежать до 4 клеток: 3 урона каждому врагу, мимо которого прошли.' },
+    // Борга — земля, поддержка
+    stoneWall:  { name: 'Каменная стена', type: 'skill', el: 'earth', cost: 1, target: 'emptyCell', n: 3, special: 'wall', text: 'Пустая клетка в радиусе 3: стена-укрытие на 3 хода, прочность 6.' },
+    rockfall:   { name: 'Камнепад', type: 'attack', el: 'earth', cost: 2, target: 'area2', n: 4, dmg: 4, surface: 'rocks', text: 'Квадрат 2×2 в радиусе 4: 4 урона врагам, камни на клетках; мокрых оглушает.' },
+    stoneSkin:  { name: 'Каменная кожа', type: 'defense', el: 'earth', cost: 1, target: 'ally', n: 3, self: true, shield: 5, pushImmune: true, text: 'Союзник в радиусе 3: щит 5, не сдвигается толчками до своего хода.' },
+    mountainHeart: { name: 'Сердце горы', type: 'stance', el: 'earth', cost: 2, target: 'self', stance: 'mountain', text: 'Стойка до конца боя: каждая новая стена даёт соседним союзникам 3 щита.' },
+    healingSap: { name: 'Целебный сок', type: 'skill', role: 'support', cost: 1, target: 'ally', n: 3, self: true, heal: 6, cleanse: 'one', text: 'Союзник в радиусе 3: лечит 6, снимает одно состояние.' },
+    shoulder:   { name: 'Подставить плечо', type: 'skill', role: 'support', personal: true, cost: 1, target: 'ally', n: 4, special: 'swap', shield: 4, text: 'Союзник в радиусе 4: поменяться местами, он получает 4 щита.' },
+  };
+
+  /* ---------- герои ---------- */
+  K.HEROES = {
+    halvar: { name: 'Хальвар', title: 'страж приливов', role: 'tank', el: 'water', hp: 34, emblem: '🛡︎', passive: 'anchor',
+      passiveText: 'Якорь: стоя на луже или болоте, не сдвигается толчками и в начале хода получает +2 щита.',
+      deck: ['waterWhip', 'wave', 'waterShield', 'tide', 'taunt', 'ram', 'dash', 'regroup'] },
+    irsa:   { name: 'Ирса', title: 'ветреный клинок', role: 'dps', el: 'air', hp: 24, emblem: '🗡︎', passive: 'tailwind',
+      passiveText: 'Попутный ветер: после карты воздуха можно бесплатно сдвинуться на 1 клетку.',
+      deck: ['gust', 'cuttingWind', 'whirlwind', 'stormbird', 'preciseStrike', 'bladeDance', 'dash', 'regroup'] },
+    borga:  { name: 'Борга', title: 'хранительница корней', role: 'support', el: 'earth', hp: 30, emblem: '🌿︎', passive: 'roots',
+      passiveText: 'Корни: в конце фазы героев соседние союзники лечатся на 2.',
+      deck: ['stoneWall', 'rockfall', 'stoneSkin', 'mountainHeart', 'healingSap', 'shoulder', 'dash', 'regroup'] },
+  };
+  K.ROLE_RU = { tank: 'танк', dps: 'урон', support: 'поддержка', control: 'контроль' };
+  K.TYPE_RU = { attack: 'атака', defense: 'защита', skill: 'навык', stance: 'стойка' };
+
+  /* ---------- враги ---------- */
+  // pattern — по кругу; move — сколько клеток проходит
+  K.ENEMIES = {
+    brute:   { name: 'Громила', hp: 18, move: 4, emblem: '✊︎', dmg: 6, desc: 'Идёт к ближайшему герою и бьёт сильно.', pattern: ['smash', 'smash', 'cleave'] },
+    archer:  { name: 'Лучник', hp: 10, move: 3, emblem: '➶', dmg: 4, range: 5, desc: 'Стреляет издалека; если рядом герой — отходит до 2 клеток.', pattern: ['shoot'] },
+    shaman:  { name: 'Шаман', hp: 12, move: 3, emblem: '☄︎', dmg: 4, range: 5, desc: 'Бьёт своей стихией по клетке ближайшего героя: урон, состояние и поверхность.', pattern: ['bolt', 'bolt', 'mend'] },
+    guard:   { name: 'Страж', hp: 16, move: 3, emblem: '⛊', dmg: 4, desc: 'Живое укрытие: встаёт между героями и стрелком, сквозь него не выстрелить.', pattern: ['guard'] },
+    skirm:   { name: 'Ловкач', hp: 11, move: 5, emblem: '⚡︎', dmg: 5, desc: 'Прыгает к самому слабому герою и бьёт.', pattern: ['pounce'] },
+    bomber:  { name: 'Подрывник', hp: 10, move: 3, emblem: '💣︎', dmg: 8, desc: 'Помечает зону 2×2, через ход — взрыв 8. Оглушить или убить — взрыва не будет.', pattern: ['mark', 'boom'] },
+  };
+  K.INTENT_RU = { smash: 'удар', cleave: 'размах по всем рядом', shoot: 'выстрел', bolt: 'стихийный удар', mend: 'лечение союзника', guard: 'прикрыть стрелка', pounce: 'прыжок к слабому', mark: 'метка взрыва', boom: 'взрыв' };
+
+  /* ---------- цели боя ---------- */
+  K.GOALS = {
+    kill:    { name: 'Убить всех', enemies: 5, desc: 'Победа — когда не осталось врагов.' },
+    survive: { name: 'Продержаться', enemies: 5, turns: 6, desc: 'Продержаться 6 раундов.' },
+    cart:    { name: 'Защитить повозку', enemies: 5, cartHp: 26, desc: 'Повозка кочевников не должна сгореть. Победа — убить всех.' },
+    leader:  { name: 'Убить вожака', enemies: 5, desc: 'Победа — когда вожак мёртв. Вожак крепче и усиливает соседей.' },
+    exit:    { name: 'Добраться до выхода', enemies: 5, desc: 'Все стоящие на ногах герои должны стоять на клетках выхода (справа) в конце двух раундов подряд — пережить два хода врагов прямо там.' },
+  };
+
+  if (typeof module !== 'undefined' && module.exports) module.exports = K;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+<script>
+/* =====================================================================
+ * «Клетка и кость v2» — движок боя.
+ * Всё состояние — один объект s (JSON), меняется только через apply(s, cmd).
+ * Случайность — из s.rng (mulberry32), поэтому бой воспроизводится один в один:
+ * на этом держатся прогоны ИИ, поиск ошибок и будущий кооп.
+ * ===================================================================== */
+(function (root) {
+  'use strict';
+  const K = root.K2 || (typeof require !== 'undefined' ? require('./data.js') : null);
+  const N = K.NUM;
+
+  /* ---------- случайность ---------- */
+  function rnd(s) { let t = (s.rng = (s.rng + 0x6D2B79F5) | 0); t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
+  const ri = (s, n) => Math.floor(rnd(s) * n);
+  const d20 = (s) => (s.sim ? 10 : 1 + ri(s, 20)); // в просчётах ИИ кубик не подсматриваем
+  function shuffle(s, a) { for (let i = a.length - 1; i > 0; i--) { const j = ri(s, i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+
+  /* ---------- геометрия ---------- */
+  const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+  const ck = (x, y) => x + ',' + y;
+  const cheb = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
+  const sign = (v) => (v > 0 ? 1 : v < 0 ? -1 : 0);
+  const inB = (s, x, y) => x >= 0 && y >= 0 && x < s.w && y < s.h;
+  const rock = (s, x, y) => !inB(s, x, y) || s.grid[y][x] === '#';
+  const wallAt = (s, x, y) => s.walls[ck(x, y)] || null;
+  const solid = (s, x, y) => rock(s, x, y) || !!wallAt(s, x, y);
+  const surfAt = (s, x, y) => s.surf[ck(x, y)] || null;
+  const alive = (u) => u && !u.dead && !u.out;
+  const up = (u) => alive(u) && !u.downed; // стоит на ногах
+  const unitAt = (s, x, y, except) => s.units.find((u) => alive(u) && u !== except && u.x === x && u.y === y) || null;
+  const byId = (s, id) => s.units.find((u) => u.id === id) || null;
+  const heroes = (s) => s.units.filter((u) => u.kind === 'hero');
+  const enemies = (s) => s.units.filter((u) => u.side === 'B' && !u.dead);
+  const foesOf = (s, u) => s.units.filter((o) => alive(o) && o.side !== u.side && o.kind !== 'cart' || (alive(o) && o.kind === 'cart' && u.side === 'B'));
+  const isExit = (s, x, y) => inB(s, x, y) && s.grid[y][x] === 'E';
+
+  // прямая видимость: стены, скалы; для дальних атак ещё пар и Страж
+  function los(s, a, b, ranged, viewer) {
+    const dx = b.x - a.x, dy = b.y - a.y, n = Math.max(Math.abs(dx), Math.abs(dy)) * 3;
+    let px = a.x, py = a.y;
+    for (let i = 1; i < n; i++) {
+      const x = Math.round(a.x + (dx * i) / n), y = Math.round(a.y + (dy * i) / n);
+      if ((x === a.x && y === a.y) || (x === b.x && y === b.y) || (x === px && y === py)) continue;
+      px = x; py = y;
+      if (solid(s, x, y)) return false;
+      if (ranged) {
+        const sf = surfAt(s, x, y); if (sf && sf.id === 'steam') return false;
+        const g = unitAt(s, x, y); if (g && g.key === 'guard' && viewer && g.side !== viewer.side) return false;
+      }
+    }
+    if (ranged) { const sf = surfAt(s, b.x, b.y); if (sf && sf.id === 'steam') return false; }
+    return true;
+  }
+
+  /* ---------- журнал и события ---------- */
+  const log = (ev, text, cls) => ev.push({ t: 'log', text, cls: cls || '' });
+  const float = (ev, u, text, color) => ev.push({ t: 'float', unit: u.id, text, color: color || 'info' });
+  const stat = (s, k, v) => { s.stats[k] = (s.stats[k] || 0) + (v == null ? 1 : v); };
+
+  /* ---------- создание боя ---------- */
+  function makeMap(s, goal) {
+    // 8×8: камни в середине, зоны по краям, для «выхода» — правый столбец
+    const g = Array.from({ length: 8 }, () => '........'.split(''));
+    const n = 2 + ri(s, 3);
+    for (let i = 0; i < n; i++) {
+      const x = 2 + ri(s, 4), y = ri(s, 8);
+      g[y][x] = '#';
+      if (rnd(s) < 0.5) { const y2 = Math.min(7, y + 1); g[y2][x] = '#'; }
+    }
+    if (goal === 'exit') for (let y = 0; y < 8; y++) if ([3, 4, 5].includes(y)) g[y][7] = 'E';
+    // связность: если что-то отрезано — убрать камни
+    const flat = () => g.map((r) => r.join(''));
+    let grid = flat();
+    const ok = () => { const seen = new Set(['0,0']), q = [[0, 0]]; let free = 0; for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) if (grid[y][x] !== '#') free++;
+      if (grid[0][0] === '#') return false;
+      while (q.length) { const [x, y] = q.shift(); for (const [dx, dy] of DIRS.slice(0, 4)) { const nx = x + dx, ny = y + dy; if (nx < 0 || ny < 0 || nx > 7 || ny > 7 || grid[ny][nx] === '#' || seen.has(nx + ',' + ny)) continue; seen.add(nx + ',' + ny); q.push([nx, ny]); } }
+      return seen.size === free; };
+    if (!ok()) { for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) if (g[y][x] === '#') g[y][x] = '.'; g[3][3] = '#'; g[4][4] = '#'; grid = flat(); }
+    return grid;
+  }
+  function newCardUid(s, id) { return { uid: 'c' + (s.uid++), id }; }
+  function makeHero(s, key, i) {
+    const H = K.HEROES[key];
+    const u = { id: 'h' + i, side: 'A', kind: 'hero', key, name: H.name, el: H.el, role: H.role, hp: H.hp, maxHp: H.hp, shield: 0, x: 0, y: 0,
+      st: {}, ap: 0, steps: 0, freeStep: 0, noMove: false, comboAp: false, downed: 0, out: false, dead: false,
+      draw: [], discard: [], hand: [], stances: [], passive: H.passive };
+    u.draw = shuffle(s, H.deck.map((id) => newCardUid(s, id)));
+    return u;
+  }
+  function makeEnemy(s, key, i, el, opts) {
+    const E = K.ENEMIES[key];
+    const hpMult = (opts && opts.hpMult) || 1;
+    const u = { id: 'e' + i, side: 'B', kind: 'enemy', key, name: E.name, el, hp: Math.round(E.hp * hpMult), maxHp: Math.round(E.hp * hpMult), shield: 0, x: 0, y: 0,
+      st: {}, pi: 0, intent: null, leader: false, dead: false, noMove: false };
+    return u;
+  }
+  const PICK = [['brute', 3], ['archer', 2], ['shaman', 2], ['skirm', 2], ['guard', 1], ['bomber', 1]];
+  function rollEnemies(s, n) {
+    const out = [];
+    const total = PICK.reduce((a, [, w]) => a + w, 0);
+    while (out.length < n) {
+      let r = rnd(s) * total, key = 'brute';
+      for (const [k, w] of PICK) { if ((r -= w) < 0) { key = k; break; } }
+      if (key === 'bomber' && out.includes('bomber')) continue;
+      if (key === 'guard' && (out.includes('guard') || !out.some((k) => k === 'archer' || k === 'shaman'))) continue;
+      out.push(key);
+    }
+    return out;
+  }
+  const rollEl = (s) => { const r = rnd(s); return r < 0.4 ? 'fire' : r < 0.6 ? 'water' : r < 0.8 ? 'earth' : 'air'; };
+
+  // opts: { seed, goal, party:[keys], enemies:[keys] | null, diff: 'easy'|'normal'|'hard' }
+  function createBattle(opts) {
+    opts = opts || {};
+    const seed = (opts.seed != null ? opts.seed : Math.floor(Math.random() * 1e9)) | 0;
+    const goal = opts.goal || 'kill';
+    const s = { v: 2, seed, rng: seed, uid: 1, w: 8, h: 8, round: 1, phase: 'heroes', winner: null, goal, diff: opts.diff || 'normal',
+      units: [], surf: {}, walls: {}, bombs: [], ei: 0, stats: {}, turnLog: [] };
+    s.grid = opts.grid ? opts.grid.slice() : makeMap(s, goal);
+    const party = opts.party || ['halvar', 'irsa', 'borga'];
+    party.forEach((k, i) => s.units.push(makeHero(s, k, i)));
+    const G = K.GOALS[goal];
+    let n = G.enemies + (s.diff === 'easy' ? -1 : s.diff === 'hard' ? 1 : 0);
+    const list = opts.enemies && opts.enemies.length ? opts.enemies.slice() : rollEnemies(s, n);
+    const hpMult = N.enemyHp * (s.diff === 'easy' ? 0.85 : s.diff === 'hard' ? 1.15 : 1);
+    list.forEach((k, i) => s.units.push(makeEnemy(s, k, i, (opts.els && opts.els[i]) || rollEl(s), { hpMult })));
+    if (goal === 'leader') {
+      const cand = enemies(s).find((e) => e.key === 'brute' || e.key === 'guard') || enemies(s)[0];
+      cand.leader = true; cand.maxHp = cand.hp = Math.round(cand.hp * 1.5); cand.name = 'Вожак: ' + cand.name.toLowerCase(); s.leaderId = cand.id;
+    }
+    if (goal === 'cart') s.units.push({ id: 'cart', side: 'A', kind: 'cart', name: 'Повозка', el: null, hp: G.cartHp, maxHp: G.cartHp, shield: 0, x: 0, y: 0, st: {}, dead: false });
+    if (goal === 'survive') s.turnsGoal = G.turns;
+    // расстановка: герои слева, враги справа
+    const freeCells = (cols) => { const out = []; for (const x of cols) for (let y = 0; y < 8; y++) if (s.grid[y][x] !== '#' && !unitAt(s, x, y)) out.push({ x, y }); return out; };
+    const place = (u, cols, prefer) => {
+      let cells = freeCells(cols); if (!cells.length) cells = freeCells([0, 1, 2, 3, 4, 5, 6, 7]);
+      cells.sort((a, b) => Math.abs(a.y - prefer) - Math.abs(b.y - prefer) || cols.indexOf(a.x) - cols.indexOf(b.x));
+      const c = cells[0]; u.x = c.x; u.y = c.y;
+    };
+    heroes(s).forEach((u, i) => place(u, [1, 0], [2, 4, 6][i] - 1));
+    const cart = byId(s, 'cart'); if (cart) place(cart, [0, 1], 4);
+    const ecols = goal === 'exit' ? [6, 7, 5] : [6, 7, 5];
+    enemies(s).forEach((u, i) => place(u, ecols, [1, 6, 3, 4, 2, 5][i % 6]));
+    const ev = [];
+    log(ev, `Бой: ${K.GOALS[goal].name}. ${G.desc}`, 'big');
+    startHeroPhase(s, ev, true);
+    return { state: s, events: ev };
+  }
+
+  /* ---------- колода ---------- */
+  function drawCards(s, u, n, ev) {
+    for (let i = 0; i < n; i++) {
+      if (!u.draw.length) { if (!u.discard.length) break; u.draw = shuffle(s, u.discard); u.discard = []; }
+      u.hand.push(u.draw.pop());
+    }
+  }
+
+  /* ---------- урон, щит, падение ---------- */
+  function escalation(s) { return Math.max(0, s.round - (N.escalateFrom - 1)); }
+  function enemyDmgBonus(s, e) {
+    let b = escalation(s) + N.enemyDmg + (s.diff === 'hard' ? 1 : 0);
+    if (e.leader) b += 1;
+    else if (enemies(s).some((o) => o.leader && !o.dead && cheb(o, e) <= 2)) b += 1;
+    return b;
+  }
+  // amount — уже с учётом всего; возвращает реально снятое здоровье
+  function hurt(s, tgt, amount, ev, why) {
+    if (!alive(tgt) || amount <= 0) return 0;
+    let a = amount;
+    if (tgt.shield > 0) { const ab = Math.min(tgt.shield, a); tgt.shield -= ab; a -= ab; if (ab) float(ev, tgt, '⛨−' + ab, 'shield'); }
+    if (a <= 0) return 0;
+    if (tgt.downed) { // по лежащему урон сокращает время «при смерти»
+      tgt.downed = Math.max(0, tgt.downed - 1); float(ev, tgt, '✖', 'bad');
+      log(ev, `${tgt.name} ранен, пока лежит: остаётся ${tgt.downed} ход(а).`, 'bad');
+      if (tgt.downed <= 0) { tgt.out = true; log(ev, `☠ ${tgt.name} выбывает из боя.`, 'bad'); }
+      return 0;
+    }
+    tgt.hp -= a; float(ev, tgt, '−' + a, 'dmg');
+    if (tgt.side === 'A' && tgt.kind === 'hero') stat(s, 'dmgTaken:' + tgt.key, a);
+    if (tgt.hp <= 0) {
+      tgt.hp = 0;
+      if (tgt.kind === 'hero') { tgt.downed = N.downedTurns; tgt.st = {}; log(ev, `${tgt.name} падает «при смерти» (${N.downedTurns} хода, чтобы поднять).`, 'bad'); stat(s, 'downs'); }
+      else if (tgt.kind === 'cart') { tgt.dead = true; log(ev, '🔥 Повозка уничтожена!', 'bad'); }
+      else { tgt.dead = true; s.bombs = s.bombs.filter((b) => b.owner !== tgt.id); log(ev, `☠ ${tgt.name} повержен.`, 'good'); }
+    }
+    return a;
+  }
+  function heal(s, u, n, ev) {
+    if (!alive(u) || n <= 0) return 0;
+    if (u.downed) { u.downed = 0; u.hp = Math.min(u.maxHp, n); float(ev, u, 'Поднят', 'good'); log(ev, `${u.name} снова на ногах (${u.hp} ОЗ).`, 'good'); return n; }
+    const h = Math.min(n, u.maxHp - u.hp); u.hp += h; if (h) float(ev, u, '+' + h, 'good'); return h;
+  }
+  // атака: base урона, el — стихия, ranged — дальняя
+  function attack(s, src, tgt, base, el, ev, o) {
+    o = o || {};
+    if (!alive(tgt) || base <= 0) return 0;
+    let dmg = base;
+    if (src.side === 'B' && src.kind === 'enemy') dmg += enemyDmgBonus(s, src);
+    const mult = K.elMult(el, tgt.el);
+    if (mult !== 1) dmg = Math.round(dmg * mult);
+    const ranged = o.ranged != null ? o.ranged : cheb(src, tgt) > 1;
+    if (ranged) {
+      const sf = surfAt(s, tgt.x, tgt.y), sfa = surfAt(s, src.x, src.y);
+      if (sf && sf.id === 'rocks') dmg -= 2;
+      if ((sf && sf.id === 'sand') || (sfa && sfa.id === 'sand')) dmg -= 2;
+    }
+    if (o.crit) dmg *= N.critMult;
+    dmg = Math.max(0, dmg);
+    const note = (mult > 1 ? ' слабость' : mult < 1 ? ' стойкость' : '') + (o.crit ? ' КРИТ' : '');
+    log(ev, `${src.name} → ${tgt.name}${o.what ? ' (' + o.what + ')' : ''}: ${dmg} урона${el ? ' (' + K.ELEMENTS[el].name.toLowerCase() + ')' : ''}${note ? ' —' + note : ''}${tgt.shield ? `, щит ${tgt.shield}` : ''}.`, src.side === 'A' ? 'hit' : 'bad');
+    const dealt = hurt(s, tgt, dmg, ev);
+    if (src.kind === 'hero') stat(s, 'dmgBy:' + src.key, dmg);
+    o.combo = el && alive(tgt) ? elementTouch(s, tgt, el, ev, src) : null;
+    return dealt;
+  }
+
+  /* ---------- стихии на существе ---------- */
+  // какой стихии соответствует состояние на существе
+  const STATE_EL = { burn: 'fire', wet: 'water', prone: 'air', stun: 'earth' };
+  const CONTROL = ['prone', 'stun', 'frozen', 'stuck'];
+  function rewardCombo(s, src, name, ev) {
+    stat(s, 'combo:' + name);
+    if (src && src.kind === 'hero' && !src.comboAp && s.phase === 'heroes') { src.comboAp = true; src.ap += 1; float(ev, src, '+1 очко', 'good'); log(ev, `Комбо «${name}» — ${src.name} получает +1 очко действия.`, 'good'); }
+    else log(ev, `Комбо «${name}»!`, 'good');
+  }
+  // стихия коснулась существа: проверяем встречу с его состоянием (комбо). Возвращает имя комбо или null.
+  function elementTouch(s, u, el, ev, src) {
+    if (!alive(u) || u.kind === 'cart') return null;
+    const has = Object.keys(STATE_EL).find((st) => u.st[st] > 0 && STATE_EL[st] !== el);
+    if (!has) return null;
+    const other = STATE_EL[has];
+    const pair = [el, other].sort().join('+');
+    delete u.st[has];
+    let name = null;
+    switch (pair) {
+      case 'fire+water': delete u.st.burn; delete u.st.wet; setSurface(s, u.x, u.y, 'steam', ev); name = 'Пар'; break;
+      case 'earth+fire': delete u.st.burn; delete u.st.stun; setSurface(s, u.x, u.y, 'lava', ev); name = 'Лава'; break;
+      case 'air+fire': delete u.st.prone; u.st.burn = (u.st.burn || 0) + 2; float(ev, u, '🔥+2', 'bad'); name = 'Пожар'; break;
+      case 'earth+water':
+        delete u.st.wet;
+        if (el === 'earth') { setControl(u, 'stun', ev); name = 'Оглушение'; } else { delete u.st.stun; setControl(u, 'stuck', ev); name = 'Трясина'; }
+        break;
+      case 'air+water': delete u.st.wet; delete u.st.prone; setControl(u, 'frozen', ev); name = 'Лёд'; break;
+      case 'air+earth': delete u.st.prone; delete u.st.stun; setSurface(s, u.x, u.y, 'sand', ev); name = 'Песчаная буря'; break;
+    }
+    if (name) rewardCombo(s, src, name, ev);
+    return name;
+  }
+  function setControl(u, id, ev) {
+    if (CONTROL.some((c) => u.st[c])) { CONTROL.forEach((c) => delete u.st[c]); } // контроль не складывается: новый заменяет старый
+    u.st[id] = 1; if (ev) float(ev, u, K.STATES[id].name, 'info');
+  }
+  function addState(u, id, n, ev) {
+    if (!alive(u) || u.downed || u.kind === 'cart') return;
+    if (K.STATES[id].control) return setControl(u, id, ev);
+    u.st[id] = (u.st[id] || 0) + n; if (ev) float(ev, u, K.STATES[id].name + ' ' + u.st[id], 'info');
+  }
+
+  /* ---------- поверхности ---------- */
+  function setSurface(s, x, y, id, ev) {
+    if (!inB(s, x, y) || solid(s, x, y)) return;
+    s.surf[ck(x, y)] = { id, ttl: N.surfaceTtl };
+    const u = unitAt(s, x, y);
+    if (u && id === 'swamp') addState(u, 'stuck', 1, ev);
+    if (u && id === 'steam') delete u.st.burn;
+  }
+  // стихия ложится на клетку: та же — обновить, другая — комбо, комбо-поверхность — заменить
+  function cellElement(s, x, y, el, ev, src) {
+    if (!inB(s, x, y) || solid(s, x, y)) return null;
+    const cur = surfAt(s, x, y), mine = K.ELEMENTS[el].surface;
+    if (!cur) { setSurface(s, x, y, mine, ev); touchCell(s, x, y, ev, src); return null; }
+    const curEl = (K.SURFACES[cur.id] || {}).el;
+    if (!curEl || curEl === el) { setSurface(s, x, y, mine, ev); touchCell(s, x, y, ev, src); return null; }
+    const key = [el, curEl].sort().join('+'), res = K.CELL_COMBO[key];
+    if (res === 'wildfire') {
+      setSurface(s, x, y, 'burning', ev);
+      for (const [dx, dy] of DIRS.slice(0, 4)) { const nx = x + dx, ny = y + dy; if (inB(s, nx, ny) && !solid(s, nx, ny)) { const c2 = surfAt(s, nx, ny); if (!c2 || !K.SURFACES[c2.id].el || K.SURFACES[c2.id].el === 'fire') { setSurface(s, nx, ny, 'burning', ev); touchCell(s, nx, ny, ev, src); } } }
+    } else setSurface(s, x, y, res, ev);
+    touchCell(s, x, y, ev, src);
+    rewardCombo(s, src, K.COMBO_RU[res], ev);
+    return res;
+  }
+  // эффект поверхности на того, кто стоит (вошёл)
+  function touchCell(s, x, y, ev, src) {
+    const u = unitAt(s, x, y); if (!u || u.kind === 'cart') return;
+    const sf = surfAt(s, x, y); if (!sf) return;
+    if (sf.id === 'burning') { if (!elementTouch(s, u, 'fire', ev, src)) addState(u, 'burn', 1, ev); }
+    else if (sf.id === 'puddle') { if (!elementTouch(s, u, 'water', ev, src)) addState(u, 'wet', 1, ev); }
+    else if (sf.id === 'steam') delete u.st.burn;
+  }
+  function enterCell(s, u, ev, dir) {
+    const sf = surfAt(s, u.x, u.y);
+    if (!sf) return;
+    if (sf.id === 'lava') { log(ev, `${u.name} обжигается о лаву.`, 'bad'); hurt(s, u, N.lava, ev); }
+    else touchCell(s, u.x, u.y, ev, null);
+    if (sf.id === 'ice' && dir && alive(u)) { // скользит дальше
+      const nx = u.x + dir[0], ny = u.y + dir[1];
+      if (inB(s, nx, ny) && !solid(s, nx, ny) && !unitAt(s, nx, ny)) { const from = { x: u.x, y: u.y }; u.x = nx; u.y = ny; ev.push({ t: 'move', unit: u.id, path: [from, { x: nx, y: ny }] }); log(ev, `${u.name} скользит по льду.`); enterCell(s, u, ev, null); }
+    }
+  }
+
+  /* ---------- толчки ---------- */
+  function anchored(s, u) { if (u.passive !== 'anchor') return false; const sf = surfAt(s, u.x, u.y); return !!sf && (sf.id === 'puddle' || sf.id === 'swamp'); }
+  function push(s, u, dx, dy, n, ev, src) {
+    if (!alive(u) || n <= 0 || (!dx && !dy)) return;
+    if (u.st.pushImmune || anchored(s, u) || u.kind === 'cart') { float(ev, u, 'Устоял', 'miss'); return; }
+    const from = { x: u.x, y: u.y }, path = [from];
+    for (let i = 0; i < n; i++) {
+      const nx = u.x + dx, ny = u.y + dy;
+      const blocker = unitAt(s, nx, ny, u), w = wallAt(s, nx, ny);
+      if (!inB(s, nx, ny) || rock(s, nx, ny) || w || blocker) {
+        log(ev, `${u.name} врезается${blocker ? ' в ' + blocker.name : w ? ' в стену' : ' в преграду'}: по ${N.collide} урона.`, 'hit');
+        stat(s, 'collisions');
+        hurt(s, u, N.collide, ev);
+        if (blocker) hurt(s, blocker, N.collide, ev);
+        if (w) damageWall(s, nx, ny, N.collide, ev);
+        break;
+      }
+      u.x = nx; u.y = ny; path.push({ x: nx, y: ny });
+    }
+    if (path.length > 1) { ev.push({ t: 'move', unit: u.id, path, forced: true }); stat(s, 'pushes'); enterCell(s, u, ev, [dx, dy]); }
+  }
+  function damageWall(s, x, y, n, ev) {
+    const w = wallAt(s, x, y); if (!w) return;
+    w.hp -= n; if (w.hp <= 0) { delete s.walls[ck(x, y)]; log(ev, 'Стена рушится.'); }
+  }
+
+  /* ---------- движение ---------- */
+  // поиск пути: стоимость шага (болото — 2), сквозь своих можно, сквозь врагов — нет
+  function paths(s, u, maxCost, o) {
+    o = o || {};
+    const best = new Map([[ck(u.x, u.y), { x: u.x, y: u.y, cost: 0, prev: null }]]);
+    const q = [{ x: u.x, y: u.y, cost: 0 }];
+    while (q.length) {
+      q.sort((a, b) => a.cost - b.cost);
+      const c = q.shift();
+      for (const [dx, dy] of DIRS) {
+        const nx = c.x + dx, ny = c.y + dy;
+        if (!inB(s, nx, ny) || solid(s, nx, ny)) continue;
+        if (dx && dy && solid(s, c.x + dx, c.y) && solid(s, c.x, c.y + dy)) continue; // не протиснуться по диагонали между стенами
+        const o2 = unitAt(s, nx, ny, u);
+        if (o2 && (o2.side !== u.side || o.noPass)) continue;
+        const sf = surfAt(s, nx, ny);
+        const step = !o.ignoreSurf && sf && sf.id === 'swamp' ? 2 : 1;
+        const cost = c.cost + step + (o.avoid && sf && (sf.id === 'lava' || sf.id === 'burning') ? 0.5 : 0);
+        if (cost > maxCost) continue;
+        const k = ck(nx, ny), ex = best.get(k);
+        if (ex && ex.cost <= cost) continue;
+        best.set(k, { x: nx, y: ny, cost, prev: ck(c.x, c.y) });
+        q.push({ x: nx, y: ny, cost });
+      }
+    }
+    for (const [k, v] of best) if (k !== ck(u.x, u.y) && unitAt(s, v.x, v.y, u)) best.delete(k); // нельзя закончить на чужой клетке
+    return best;
+  }
+  function pathTo(map, x, y) {
+    const out = []; let k = ck(x, y);
+    while (k) { const n = map.get(k); if (!n) break; out.unshift({ x: n.x, y: n.y }); k = n.prev; }
+    return out;
+  }
+  function walk(s, u, path, ev, o) {
+    o = o || {};
+    if (path.length < 2) return;
+    let seg = [path[0]];
+    for (let i = 1; i < path.length; i++) {
+      const c = path[i], dir = [sign(c.x - u.x), sign(c.y - u.y)];
+      u.x = c.x; u.y = c.y; seg.push({ x: c.x, y: c.y });
+      if (o.onStep) o.onStep(c);
+      if (!o.ignoreSurf) {
+        const sf = surfAt(s, c.x, c.y);
+        if (sf) {
+          ev.push({ t: 'move', unit: u.id, path: seg }); seg = [{ x: u.x, y: u.y }];
+          const before = { x: u.x, y: u.y };
+          enterCell(s, u, ev, i === path.length - 1 ? dir : null);
+          if (!up(u)) return;
+          if (u.x !== before.x || u.y !== before.y) return; // соскользнул — дальше не идёт
+        }
+      }
+    }
+    if (seg.length > 1) ev.push({ t: 'move', unit: u.id, path: seg });
+  }
+  // сколько клеток герой может пройти сейчас
+  const heroMoveBudget = (u) => (u.noMove ? 0 : u.ap * N.stepsPerAp + u.steps + u.freeStep);
+
+  /* ---------- фаза героев ---------- */
+  function startOfTurnEffects(s, u, ev) {
+    // горение и мокрость теряют заряд
+    if (u.st.burn > 0) { const d = u.st.burn; log(ev, `${u.name} горит: ${d} урона.`, 'bad'); hurt(s, u, d, ev); u.st.burn -= 1; if (u.st.burn <= 0) delete u.st.burn; }
+    if (u.st.wet > 0) { u.st.wet -= 1; if (u.st.wet <= 0) delete u.st.wet; }
+    if (!alive(u) || u.downed) return;
+    const sf = surfAt(s, u.x, u.y);
+    if (sf && sf.id === 'lava') { log(ev, `${u.name} стоит в лаве.`, 'bad'); hurt(s, u, N.lava, ev); }
+    else if (sf && sf.id === 'burning') touchCell(s, u.x, u.y, ev, null);
+    if (sf && sf.id === 'whirl' && alive(u) && !u.downed) { const d = sf.dir || [1, 0]; log(ev, `Вихрь толкает ${u.name}.`); push(s, u, d[0], d[1], 1, ev, null); }
+    delete u.st.pushImmune;
+  }
+  function startHeroPhase(s, ev, first) {
+    s.phase = 'heroes';
+    planIntents(s, ev);
+    for (const u of heroes(s)) {
+      u.shield = 0; u.steps = 0; u.freeStep = 0; u.comboAp = false; u.noMove = false; u.ap = 0;
+      u.discard.push(...u.hand); u.hand = [];
+      if (!alive(u)) continue;
+      if (u.downed) continue;
+      startOfTurnEffects(s, u, ev);
+      if (!alive(u) || u.downed) continue;
+      if (u.stances.includes('tide')) cellElement(s, u.x, u.y, 'water', ev, u);
+      if (anchored(s, u)) { u.shield += 2; float(ev, u, '⛨+2', 'shield'); }
+      u.ap = N.ap;
+      if (u.st.stun || u.st.frozen) { log(ev, `${u.name} ${u.st.stun ? 'оглушён' : 'заморожен'} и пропускает ход.`, 'bad'); u.ap = 0; }
+      else if (u.st.prone) { u.ap -= 1; log(ev, `${u.name} поднимается на ноги (−1 очко).`); }
+      if (u.st.stuck) u.noMove = true;
+      CONTROL.forEach((c) => delete u.st[c]);
+      drawCards(s, u, N.hand, ev);
+    }
+    log(ev, `— Раунд ${s.round}${escalation(s) ? ` (враги звереют: +${escalation(s)} урона)` : ''} —`, 'round');
+    checkEnd(s, ev);
+  }
+  function endHeroPhase(s, ev) {
+    // Корни Борги
+    for (const u of heroes(s)) {
+      if (up(u) && u.passive === 'roots') for (const a of s.units) if (a !== u && a.side === 'A' && a.kind === 'hero' && up(a) && cheb(a, u) <= 1 && a.hp < a.maxHp) { log(ev, `Корни: ${a.name} лечится.`, 'good'); heal(s, a, 2, ev); }
+    }
+    for (const u of heroes(s)) {
+      stat(s, 'apLeft', u.ap); if (up(u)) stat(s, 'heroTurns'); u.discard.push(...u.hand); u.hand = [];
+      // «при смерти»: два хода героев, чтобы поднять
+      if (alive(u) && u.downed) { u.downed -= 1; if (u.downed <= 0) { u.out = true; log(ev, `☠ ${u.name} не дождался помощи и выбывает.`, 'bad'); stat(s, 'outs'); } }
+    }
+    s.phase = 'enemies'; s.ei = 0;
+    for (const e of enemies(s)) e.shield = 0;
+    log(ev, 'Ход врагов.', 'round');
+  }
+
+  /* ---------- намерения врагов ---------- */
+  const isRangedKind = (k) => k === 'shoot' || k === 'bolt';
+  function intentTargetPool(s) { return s.units.filter((u) => u.side === 'A' && up(u)); }
+  function nearestTarget(s, e, pool) {
+    let best = null, bd = Infinity;
+    for (const t of pool) { const d = cheb(e, t) + (t.kind === 'cart' ? 0.5 : 0); if (d < bd) { bd = d; best = t; } }
+    return best;
+  }
+  function planIntents(s, ev) {
+    const pool = intentTargetPool(s), hs = pool.filter((u) => u.kind === 'hero');
+    for (const e of enemies(s)) {
+      const E = K.ENEMIES[e.key];
+      let kind = E.pattern[e.pi % E.pattern.length];
+      if (kind === 'boom' && !s.bombs.some((b) => b.owner === e.id)) kind = 'mark';
+      if (kind === 'mend' && !enemies(s).some((o) => o !== e && o.hp <= o.maxHp - 4)) kind = 'bolt';
+      let target = null;
+      const tauntBy = e.taunt && byId(s, e.taunt);
+      if (tauntBy && up(tauntBy) && kind !== 'boom' && kind !== 'mend') { target = tauntBy; if (kind === 'guard' || kind === 'mark') kind = 'smash'; }
+      else if (kind === 'pounce') target = hs.slice().sort((a, b) => a.hp - b.hp || cheb(e, a) - cheb(e, b))[0] || nearestTarget(s, e, pool);
+      else if (kind === 'mend') target = enemies(s).filter((o) => o !== e).sort((a, b) => (a.hp - a.maxHp) - (b.hp - b.maxHp))[0];
+      else if (s.goal === 'cart' && byId(s, 'cart') && up(byId(s, 'cart')) && (e.key === 'brute' || e.key === 'archer') && Number(e.id.slice(1)) % 2 === 0) target = byId(s, 'cart');
+      else target = nearestTarget(s, e, kind === 'guard' ? hs : pool);
+      const dmg = kind === 'boom' ? N.bombDmg : kind === 'cleave' ? 3 : kind === 'guard' ? 3 : kind === 'mend' ? 0 : E.dmg;
+      e.intent = { kind, target: target ? target.id : null, dmg: dmg ? dmg + enemyDmgBonus(s, e) : 0 };
+      if (kind === 'boom') e.intent.cells = s.bombs.find((b) => b.owner === e.id).cells;
+    }
+    for (const e of enemies(s)) delete e.taunt;
+  }
+
+  /* ---------- ход врагов ---------- */
+  // дистанции «до клетки рядом с целью» без учёта существ (для выбора, куда идти)
+  function distField(s, tx, ty) {
+    const d = Array.from({ length: s.h }, () => Array(s.w).fill(99));
+    const q = [[tx, ty]]; d[ty][tx] = 0;
+    while (q.length) { const [x, y] = q.shift(); for (const [dx, dy] of DIRS) { const nx = x + dx, ny = y + dy; if (!inB(s, nx, ny) || solid(s, nx, ny) || d[ny][nx] <= d[y][x] + 1) continue; d[ny][nx] = d[y][x] + 1; q.push([nx, ny]); } }
+    return d;
+  }
+  function enemyMoveToward(s, e, t, ev, o) {
+    o = o || {};
+    if (e.noMove || !t) return;
+    const E = K.ENEMIES[e.key];
+    const map = paths(s, e, E.move, { avoid: true });
+    const field = distField(s, t.x, t.y);
+    let best = null, bs = Infinity;
+    for (const c of map.values()) {
+      const dt = field[c.y][c.x];
+      let sc;
+      if (o.range) { // стрелок: в дистанции и с видимостью — хорошо; ближе 2 — плохо
+        const dd = cheb(c, t), see = dd <= o.range && los(s, c, t, true, e);
+        sc = (see ? 0 : 10 + dt) + (dd <= 1 ? 6 : dd === 2 ? 1 : 0) + c.cost * 0.1;
+      } else sc = (dt <= 1 ? 0 : dt) + c.cost * 0.05;
+      const sf = surfAt(s, c.x, c.y); if (sf && (sf.id === 'lava' || sf.id === 'burning')) sc += 3;
+      if (sc < bs) { bs = sc; best = c; }
+    }
+    if (best && (best.x !== e.x || best.y !== e.y)) walk(s, e, pathTo(map, best.x, best.y), ev);
+  }
+  function enemyStep(s, ev) {
+    const list = enemies(s);
+    while (s.ei < list.length && list[s.ei].dead) s.ei++;
+    if (s.ei >= list.length) return endRound(s, ev);
+    const e = list[s.ei++];
+    const E = K.ENEMIES[e.key];
+    ev.push({ t: 'turn', unit: e.id });
+    startOfTurnEffects(s, e, ev);
+    if (!alive(e)) return checkEnd(s, ev);
+    e.noMove = !!(e.st.prone || e.st.stuck);
+    if (e.st.stun || e.st.frozen) {
+      log(ev, `${e.name} ${e.st.stun ? 'оглушён' : 'заморожен'} и пропускает ход.`, 'good');
+      if (e.intent && e.intent.kind === 'boom') { s.bombs = s.bombs.filter((b) => b.owner !== e.id); log(ev, 'Взрыв сорван!', 'good'); }
+      CONTROL.forEach((c) => delete e.st[c]);
+      e.pi++;
+      return checkEnd(s, ev);
+    }
+    CONTROL.forEach((c) => delete e.st[c]);
+    const I = e.intent || { kind: 'smash' };
+    let t = I.target && byId(s, I.target);
+    if (I.kind === 'mend' && (!t || t.dead)) t = enemies(s).filter((o) => o !== e && o.hp < o.maxHp).sort((a, b) => (a.hp - a.maxHp) - (b.hp - b.maxHp))[0] || null;
+    if (I.kind !== 'mend' && t && !up(t)) t = nearestTarget(s, e, intentTargetPool(s));
+    const bonusDmg = (base) => base; // бонус считается в attack()
+    switch (I.kind) {
+      case 'smash': case 'pounce': {
+        if (!t) break;
+        if (I.kind === 'pounce' && !e.noMove && cheb(e, t) > 1) { // прыжок через всё
+          let best = null, bd = Infinity;
+          for (const [dx, dy] of DIRS) { const x = t.x + dx, y = t.y + dy; if (!inB(s, x, y) || solid(s, x, y) || unitAt(s, x, y, e)) continue; const d = Math.max(Math.abs(x - e.x), Math.abs(y - e.y)); if (d <= E.move + 1 && d < bd) { bd = d; best = { x, y }; } }
+          if (best) { const from = { x: e.x, y: e.y }; e.x = best.x; e.y = best.y; ev.push({ t: 'jump', unit: e.id, from, to: best }); log(ev, `${e.name} прыгает к ${t.name}.`); enterCell(s, e, ev, null); if (!alive(e)) break; }
+          else enemyMoveToward(s, e, t, ev);
+        } else if (cheb(e, t) > 1) enemyMoveToward(s, e, t, ev);
+        if (alive(e) && cheb(e, t) <= 1) attack(s, e, t, bonusDmg(E.dmg), null, ev, { crit: d20(s) >= N.critOn, what: K.INTENT_RU[I.kind] });
+        else log(ev, `${e.name} не дотянулся.`);
+        break;
+      }
+      case 'cleave': {
+        if (t && cheb(e, t) > 1) enemyMoveToward(s, e, t, ev);
+        const vs = s.units.filter((o) => alive(o) && o.side === 'A' && !o.downed && cheb(o, e) <= 1);
+        if (!vs.length) { log(ev, `${e.name} машет впустую.`); break; }
+        for (const v of vs) attack(s, e, v, 3, null, ev, { what: 'размах' });
+        break;
+      }
+      case 'shoot': {
+        if (!t) break;
+        const adj = s.units.some((o) => o.side === 'A' && up(o) && cheb(o, e) <= 1);
+        if (adj && !e.noMove) { // отходит до 2 клеток
+          const map = paths(s, e, 2, { avoid: true });
+          let best = null, bs = -Infinity;
+          for (const c of map.values()) { const near = Math.min(...s.units.filter((o) => o.side === 'A' && up(o)).map((o) => cheb(o, c))); const sc = Math.min(near, 3) + (cheb(c, t) <= E.range && los(s, c, t, true, e) ? 2 : 0); if (sc > bs) { bs = sc; best = c; } }
+          if (best) walk(s, e, pathTo(map, best.x, best.y), ev);
+        } else if (cheb(e, t) > E.range || !los(s, e, t, true, e)) enemyMoveToward(s, e, t, ev, { range: E.range });
+        if (!alive(e)) break;
+        if (cheb(e, t) <= E.range && los(s, e, t, true, e)) attack(s, e, t, E.dmg, null, ev, { crit: d20(s) >= N.critOn, what: 'выстрел' });
+        else log(ev, `${e.name}: цель не видно.`);
+        break;
+      }
+      case 'bolt': case 'mend': {
+        if (I.kind === 'mend' && t && alive(t)) {
+          if (cheb(e, t) > E.range) enemyMoveToward(s, e, t, ev, { range: E.range });
+          if (cheb(e, t) <= E.range) { log(ev, `${e.name} лечит ${t.name}.`, 'bad'); heal(s, t, 5, ev); break; }
+        }
+        if (I.kind === 'mend') t = nearestTarget(s, e, intentTargetPool(s));
+        if (!t) break;
+        if (cheb(e, t) > E.range || !los(s, e, t, true, e)) enemyMoveToward(s, e, t, ev, { range: E.range });
+        if (!alive(e)) break;
+        if (cheb(e, t) <= E.range && los(s, e, t, true, e)) {
+          const el = e.el;
+          attack(s, e, t, E.dmg, el, ev, { crit: d20(s) >= N.critOn, what: 'стихийный удар' });
+          if (alive(t) && !t.downed && t.kind !== 'cart') {
+            if (el === 'fire') addState(t, 'burn', 2, ev); else if (el === 'water') addState(t, 'wet', 2, ev); else if (el === 'air') addState(t, 'prone', 1, ev);
+          }
+          cellElement(s, t.x, t.y, el, ev, e);
+        } else log(ev, `${e.name}: цель не видно.`);
+        break;
+      }
+      case 'guard': {
+        const ward = enemies(s).filter((o) => o !== e && (o.key === 'archer' || o.key === 'shaman')).sort((a, b) => cheb(a, e) - cheb(b, e))[0];
+        const foe = t || nearestTarget(s, e, intentTargetPool(s));
+        if (ward && foe && !e.noMove) {
+          // встать рядом со стрелком, на линии к ближайшему герою
+          const map = paths(s, e, E.move, { avoid: true });
+          let best = null, bs = Infinity;
+          for (const c of map.values()) {
+            const dW = cheb(c, ward); if (dW > 2) continue;
+            const blocks = !los(s, foe, ward, true, foe) ? 0 : 1;
+            const sc = cheb(c, foe) + (dW <= 1 ? 0 : 2) + blocks * 0 + (Math.abs((c.x - ward.x) * (foe.y - ward.y) - (c.y - ward.y) * (foe.x - ward.x)) / Math.max(1, cheb(foe, ward)));
+            if (sc < bs) { bs = sc; best = c; }
+          }
+          if (best) walk(s, e, pathTo(map, best.x, best.y), ev);
+        } else if (foe && cheb(e, foe) > 1) enemyMoveToward(s, e, foe, ev);
+        if (!alive(e)) break;
+        e.shield += 4; float(ev, e, '⛨+4', 'shield');
+        const adjH = s.units.filter((o) => o.side === 'A' && up(o) && cheb(o, e) <= 1)[0];
+        if (adjH) { attack(s, e, adjH, 3, null, ev, { what: 'удар щитом' }); if (alive(adjH)) push(s, adjH, sign(adjH.x - e.x), sign(adjH.y - e.y), 1, ev, e); }
+        break;
+      }
+      case 'mark': {
+        const hs = s.units.filter((o) => o.side === 'A' && up(o));
+        if (t && cheb(e, t) > 4) enemyMoveToward(s, e, t, ev, { range: 4 });
+        if (!alive(e)) break;
+        let best = null, bn = -1;
+        for (let y = 0; y < s.h - 1; y++) for (let x = 0; x < s.w - 1; x++) {
+          const cells = [{ x, y }, { x: x + 1, y }, { x, y: y + 1 }, { x: x + 1, y: y + 1 }];
+          const n = hs.filter((h) => cells.some((c) => c.x === h.x && c.y === h.y)).length - (cells.some((c) => cheb(c, e) <= 0) ? 5 : 0);
+          if (n > bn || (n === bn && best && cheb({ x, y }, e) < cheb(best[0], e))) { bn = n; best = cells; }
+        }
+        if (best && bn > 0) { s.bombs = s.bombs.filter((b) => b.owner !== e.id); s.bombs.push({ owner: e.id, cells: best }); log(ev, `${e.name} помечает зону взрыва — через ход рванёт!`, 'bad'); ev.push({ t: 'mark', unit: e.id, cells: best }); }
+        else log(ev, `${e.name} не нашёл, куда целиться.`);
+        break;
+      }
+      case 'boom': {
+        const b = s.bombs.find((x) => x.owner === e.id);
+        if (!b) break;
+        s.bombs = s.bombs.filter((x) => x !== b);
+        log(ev, `💥 Взрыв!`, 'bad'); ev.push({ t: 'boom', cells: b.cells });
+        for (const c of b.cells) { const v = unitAt(s, c.x, c.y); if (v && v.side === 'A') attack(s, e, v, N.bombDmg, null, ev, { ranged: false, what: 'взрыв' }); damageWall(s, c.x, c.y, N.bombDmg, ev); }
+        break;
+      }
+    }
+    e.pi++;
+    checkEnd(s, ev);
+  }
+  function endRound(s, ev) {
+    // поверхности и стены стареют
+    for (const k of Object.keys(s.surf)) { s.surf[k].ttl -= 1; if (s.surf[k].ttl <= 0) delete s.surf[k]; }
+    for (const k of Object.keys(s.walls)) { const w = s.walls[k]; if (w.ttl != null) { w.ttl -= 1; if (w.ttl <= 0) delete s.walls[k]; } }
+    if (s.goal === 'survive' && s.round >= s.turnsGoal && !s.winner && heroes(s).some(up)) { s.winner = 'A'; log(ev, `Продержались ${s.turnsGoal} раундов — победа!`, 'big'); return; }
+    if (s.goal === 'exit' && !s.winner) {
+      const st = heroes(s).filter(up);
+      if (st.length && st.every((h) => isExit(s, h.x, h.y))) {
+        s.exitHold = (s.exitHold || 0) + 1;
+        if (s.exitHold >= N.exitHold) { s.winner = 'A'; log(ev, 'Отряд удержал выход — победа!', 'big'); return; }
+        log(ev, `Отряд держит выход: ${s.exitHold} из ${N.exitHold} раундов.`, 'good');
+      } else if (s.exitHold) { s.exitHold = 0; log(ev, 'Выход потерян — отсчёт заново.', 'bad'); }
+    }
+    s.round += 1;
+    if (s.round > 20 && !s.winner) { s.winner = 'B'; log(ev, 'Слишком долго — враги победили по времени.', 'big'); return; }
+    if (!s.winner) startHeroPhase(s, ev);
+  }
+  function checkEnd(s, ev) {
+    if (s.winner) return;
+    const hs = heroes(s);
+    if (!hs.some(up)) { s.winner = 'B'; log(ev, 'Отряд пал. Поражение.', 'big'); return; }
+    const cart = byId(s, 'cart'); if (cart && cart.dead) { s.winner = 'B'; log(ev, 'Повозка потеряна. Поражение.', 'big'); return; }
+    const es = enemies(s);
+    if ((s.goal === 'kill' || s.goal === 'cart' || s.goal === 'survive') && !es.length) { s.winner = 'A'; log(ev, 'Все враги повержены — победа!', 'big'); return; }
+    if (s.goal === 'leader' && (!byId(s, s.leaderId) || byId(s, s.leaderId).dead)) { s.winner = 'A'; log(ev, 'Вожак пал — победа!', 'big'); return; }
+
+  }
+
+  /* ---------- карты: цели ---------- */
+  const cardDef = (id) => K.CARDS[id];
+  const handCard = (u, uid) => u.hand.find((c) => c.uid === uid) || null;
+  function lineCells(s, u, dx, dy, n) { const out = []; for (let i = 1; i <= n; i++) { const x = u.x + dx * i, y = u.y + dy * i; if (!inB(s, x, y) || solid(s, x, y)) break; out.push({ x, y }); } return out; }
+  function lineFirstTargets(s, u, n) {
+    const out = [];
+    for (const [dx, dy] of DIRS) for (let i = 1; i <= n; i++) { const x = u.x + dx * i, y = u.y + dy * i; if (!inB(s, x, y) || solid(s, x, y)) break; const o = unitAt(s, x, y); if (o) { if (o.side !== u.side) out.push(o); break; } }
+    return out;
+  }
+  function coneCells(s, u, dx, dy, n) {
+    const out = [], al = Math.hypot(dx, dy);
+    for (let y = 0; y < s.h; y++) for (let x = 0; x < s.w; x++) {
+      const vx = x - u.x, vy = y - u.y, d = Math.max(Math.abs(vx), Math.abs(vy));
+      if (d < 1 || d > n || solid(s, x, y)) continue;
+      if ((vx * dx + vy * dy) / (Math.hypot(vx, vy) * al) < 0.74) continue;
+      if (!los(s, u, { x, y }, false)) continue;
+      out.push({ x, y });
+    }
+    return out;
+  }
+  const sq2 = (x, y) => [{ x, y }, { x: x + 1, y }, { x, y: y + 1 }, { x: x + 1, y: y + 1 }];
+  const dirOf = (u, cell) => [sign(cell.x - u.x), sign(cell.y - u.y)];
+  // клетки и существа, которых заденет карта (для подсветки и ИИ)
+  function cardArea(s, u, card, tg) {
+    const C = cardDef(card.id || card);
+    switch (C.target) {
+      case 'lineDir': { const [dx, dy] = dirOf(u, tg.cell); return lineCells(s, u, dx, dy, C.n); }
+      case 'cone': { const [dx, dy] = dirOf(u, tg.cell); return coneCells(s, u, dx, dy, C.n); }
+      case 'area2': return sq2(tg.cell.x, tg.cell.y).filter((c) => inB(s, c.x, c.y));
+      default: return [];
+    }
+  }
+  function validCard(s, u, uid, tg) {
+    if (s.winner) return { ok: false, reason: 'Бой окончен' };
+    if (s.phase !== 'heroes') return { ok: false, reason: 'Сейчас ход врагов' };
+    if (!u || u.kind !== 'hero' || !up(u)) return { ok: false, reason: 'Герой не может действовать' };
+    const c = handCard(u, uid); if (!c) return { ok: false, reason: 'Нет такой карты в руке' };
+    const C = cardDef(c.id);
+    if (u.ap < C.cost) return { ok: false, reason: 'Не хватает очков' };
+    tg = tg || {};
+    const R = (cell) => cell && inB(s, cell.x, cell.y);
+    switch (C.target) {
+      case 'none': case 'self': return { ok: true };
+      case 'enemiesAround': return foesOf(s, u).some((o) => o.side === 'B' && cheb(o, u) <= C.n) ? { ok: true } : { ok: false, reason: `Нет врагов в радиусе ${C.n}` };
+      case 'adj': { const t = byId(s, tg.unit); return t && alive(t) && t.side === 'B' && cheb(u, t) <= 1 ? { ok: true } : { ok: false, reason: 'Нужен соседний враг' }; }
+      case 'lineFirst': { const t = byId(s, tg.unit); return t && lineFirstTargets(s, u, C.n).includes(t) ? { ok: true } : { ok: false, reason: `Враг должен быть первым на прямой линии (до ${C.n} кл.)` }; }
+      case 'lineDir': case 'cone': return R(tg.cell) && cheb(u, tg.cell) === 1 ? { ok: true } : { ok: false, reason: 'Выберите направление (соседнюю клетку)' };
+      case 'area2': {
+        if (!R(tg.cell) || tg.cell.x > s.w - 2 || tg.cell.y > s.h - 2) return { ok: false, reason: 'Квадрат не помещается' };
+        const cs = sq2(tg.cell.x, tg.cell.y);
+        if (Math.min(...cs.map((c) => cheb(u, c))) > C.n) return { ok: false, reason: 'Слишком далеко' };
+        if (!cs.some((c) => !solid(s, c.x, c.y) && los(s, u, c, false))) return { ok: false, reason: 'Нет видимости' };
+        return { ok: true };
+      }
+      case 'emptyCell': return R(tg.cell) && !solid(s, tg.cell.x, tg.cell.y) && !unitAt(s, tg.cell.x, tg.cell.y) && cheb(u, tg.cell) <= C.n && cheb(u, tg.cell) >= 1 && los(s, u, tg.cell, false) ? { ok: true } : { ok: false, reason: 'Нужна пустая клетка в радиусе ' + C.n };
+      case 'ally': {
+        const t = byId(s, tg.unit);
+        if (!t || !alive(t) || t.side !== 'A' || t.kind !== 'hero') return { ok: false, reason: 'Нужен союзник' };
+        if (t === u && !C.self) return { ok: false, reason: 'Только на союзника' };
+        if (t.downed && !C.heal) return { ok: false, reason: 'Союзник лежит' };
+        if (cheb(u, t) > C.n) return { ok: false, reason: 'Слишком далеко' };
+        if (C.special === 'swap' && t === u) return { ok: false, reason: 'Нужен другой союзник' };
+        return { ok: true };
+      }
+      case 'move': case 'path': {
+        if (u.noMove) return { ok: false, reason: 'Не может двигаться' };
+        if (!R(tg.cell)) return { ok: false, reason: 'Выберите клетку' };
+        const map = paths(s, u, C.n, { ignoreSurf: C.target === 'move' });
+        return map.has(ck(tg.cell.x, tg.cell.y)) && (tg.cell.x !== u.x || tg.cell.y !== u.y) ? { ok: true } : { ok: false, reason: 'Туда не пройти' };
+      }
+    }
+    return { ok: false, reason: '?' };
+  }
+  function cardHitEnemy(s, u, C, t, ev, crit, dmgOverride) {
+    const dmg = dmgOverride != null ? dmgOverride : C.dmg || 0;
+    let combo = null;
+    if (dmg > 0) { const o = { crit, what: C.name }; attack(s, u, t, dmg, C.el || null, ev, o); combo = o.combo; }
+    else if (C.el) combo = elementTouch(s, t, C.el, ev, u);
+    // состояние с карты вешается, только если стихия не ушла в комбо
+    if (alive(t) && C.state && !combo) addState(t, C.state.id, C.state.n, ev);
+  }
+  function playCard(s, u, uid, tg, ev) {
+    const c = handCard(u, uid), C = cardDef(c.id);
+    u.ap -= C.cost;
+    u.hand = u.hand.filter((x) => x !== c);
+    if (C.type === 'stance') { u.stances.push(C.stance); stat(s, 'stance'); } else u.discard.push(c);
+    stat(s, 'card:' + c.id);
+    log(ev, `${u.name}: «${C.name}»${C.cost ? ` (${C.cost} оч.)` : ''}.`, 'play');
+    const crit = C.type === 'attack' && d20(s) >= N.critOn;
+    if (crit) { log(ev, 'd20 = 20 — крит! Урон ×2.', 'good'); stat(s, 'crits'); }
+    const pushN = (C.push || 0) + (C.el === 'air' && C.push && u.stances.includes('stormbird') ? 1 : 0);
+    tg = tg || {};
+    switch (C.target) {
+      case 'none': if (C.draw) drawCards(s, u, C.draw, ev); stat(s, 'regroup'); break;
+      case 'self': log(ev, `Стойка «${C.name}» действует до конца боя.`, 'good'); break;
+      case 'enemiesAround': {
+        if (C.special === 'taunt') for (const e of enemies(s)) if (cheb(e, u) <= C.n) { e.intent = Object.assign({}, e.intent, { target: u.id, kind: ['guard', 'mark', 'mend'].includes(e.intent && e.intent.kind) ? 'smash' : (e.intent && e.intent.kind === 'boom' ? 'boom' : e.intent.kind) }); if (e.intent.kind !== 'boom') float(ev, e, '→ ' + u.name, 'info'); }
+        break;
+      }
+      case 'adj': case 'lineFirst': {
+        const t = byId(s, tg.unit);
+        if (C.special === 'ram') { const d = Math.floor(u.shield / 2); log(ev, `Таран: урон = половина щита (${u.shield}) = ${d}.`); if (d > 0) cardHitEnemy(s, u, C, t, ev, crit, d); }
+        else cardHitEnemy(s, u, C, t, ev, crit);
+        if (pushN && alive(t)) push(s, t, sign(t.x - u.x), sign(t.y - u.y), pushN, ev, u);
+        break;
+      }
+      case 'lineDir': {
+        const [dx, dy] = dirOf(u, tg.cell);
+        const cells = lineCells(s, u, dx, dy, C.n);
+        const victims = cells.map((c) => unitAt(s, c.x, c.y)).filter(Boolean);
+        for (const v of victims) if (v.side === 'B') cardHitEnemy(s, u, C, v, ev, crit);
+        if (C.surface) for (const c of cells) cellElement(s, c.x, c.y, C.el, ev, u);
+        if (pushN) for (const v of victims.slice().reverse()) if (alive(v)) push(s, v, dx, dy, pushN, ev, u); // дальних — первыми
+        break;
+      }
+      case 'cone': {
+        const [dx, dy] = dirOf(u, tg.cell);
+        for (const c of coneCells(s, u, dx, dy, C.n)) { const v = unitAt(s, c.x, c.y); if (v && v.side === 'B') cardHitEnemy(s, u, C, v, ev, crit); }
+        break;
+      }
+      case 'area2': {
+        const cells = sq2(tg.cell.x, tg.cell.y);
+        const victims = cells.map((c) => unitAt(s, c.x, c.y)).filter(Boolean);
+        for (const v of victims) if (v.side === 'B') {
+          if (C.dmg) cardHitEnemy(s, u, C, v, ev, crit);
+          else { const combo = C.el ? elementTouch(s, v, C.el, ev, u) : null; if (!combo && C.state && alive(v)) addState(v, C.state.id, C.state.n, ev); }
+        }
+        if (C.surface) for (const c of cells) {
+          cellElement(s, c.x, c.y, C.el, ev, u);
+          if (C.surface === 'whirl' && s.surf[ck(c.x, c.y)] && s.surf[ck(c.x, c.y)].id === 'whirl') s.surf[ck(c.x, c.y)].dir = [sign(c.x - u.x) || 1, sign(c.y - u.y)];
+        }
+        break;
+      }
+      case 'emptyCell': {
+        if (C.special === 'wall') {
+          s.walls[ck(tg.cell.x, tg.cell.y)] = { hp: N.wallHp, ttl: N.wallTtl };
+          delete s.surf[ck(tg.cell.x, tg.cell.y)];
+          log(ev, 'Встаёт каменная стена (прочность 6, 3 хода).', 'good'); stat(s, 'walls');
+          if (heroes(s).some((h) => up(h) && h.stances.includes('mountain'))) for (const a of heroes(s)) if (up(a) && cheb(a, tg.cell) <= 1) { a.shield += 3; float(ev, a, '⛨+3', 'shield'); }
+        }
+        break;
+      }
+      case 'ally': {
+        const t = byId(s, tg.unit);
+        if (C.special === 'swap') {
+          const a = { x: u.x, y: u.y }; u.x = t.x; u.y = t.y; t.x = a.x; t.y = a.y;
+          ev.push({ t: 'swap', a: u.id, b: t.id }); log(ev, `${u.name} и ${t.name} меняются местами.`);
+          enterCell(s, u, ev, null); enterCell(s, t, ev, null);
+        }
+        if (C.heal) { log(ev, `${t.name} лечится.`, 'good'); heal(s, t, C.heal, ev); }
+        if (C.shield && alive(t)) { t.shield += C.shield; float(ev, t, '⛨+' + C.shield, 'shield'); }
+        if (C.pushImmune) t.st.pushImmune = 1;
+        if (C.cleanse === 'burn') delete t.st.burn;
+        if (C.cleanse === 'one') { const k = ['stun', 'frozen', 'stuck', 'prone', 'burn', 'wet'].find((x) => t.st[x]); if (k) { delete t.st[k]; log(ev, `Снято: ${K.STATES[k].name}.`, 'good'); if (['stun', 'frozen'].includes(k) && t.ap === 0 && s.phase === 'heroes') t.ap = 0; } }
+        break;
+      }
+      case 'move': {
+        const map = paths(s, u, C.n, { ignoreSurf: true });
+        walk(s, u, pathTo(map, tg.cell.x, tg.cell.y), ev, { ignoreSurf: true });
+        break;
+      }
+      case 'path': {
+        const map = paths(s, u, C.n, {});
+        const hit = new Set();
+        const near = (c) => { for (const e of enemies(s)) if (cheb(e, c) <= 1) hit.add(e.id); };
+        near(u);
+        walk(s, u, pathTo(map, tg.cell.x, tg.cell.y), ev, { onStep: near });
+        for (const id of hit) { const e = byId(s, id); if (alive(e)) cardHitEnemy(s, u, C, e, ev, crit); }
+        break;
+      }
+    }
+    if (C.el === 'air' && u.passive === 'tailwind' && up(u)) { u.freeStep = 1; }
+    checkEnd(s, ev);
+  }
+
+  /* ---------- команды ---------- */
+  // { type:'move', unit, to } | { type:'play', unit, card(uid), unitTarget?, cell? } | { type:'strike', unit, target }
+  // { type:'lift', unit, target } | { type:'endHeroes' } | { type:'enemyStep' }
+  function validate(s, c) {
+    if (!c || s.winner) return { ok: false, reason: 'Бой окончен' };
+    if (c.type === 'enemyStep') return s.phase === 'enemies' ? { ok: true } : { ok: false, reason: 'Сейчас ход героев' };
+    if (s.phase !== 'heroes') return { ok: false, reason: 'Сейчас ход врагов' };
+    if (c.type === 'endHeroes') return { ok: true };
+    const u = byId(s, c.unit);
+    if (!u || u.kind !== 'hero' || !up(u)) return { ok: false, reason: 'Герой не может действовать' };
+    if (c.type === 'move') {
+      if (u.noMove) return { ok: false, reason: 'Увяз — не двигается в этот ход' };
+      if (!c.to || !inB(s, c.to.x, c.to.y)) return { ok: false, reason: 'Вне поля' };
+      const map = paths(s, u, heroMoveBudget(u));
+      const n = map.get(ck(c.to.x, c.to.y));
+      if (!n || (c.to.x === u.x && c.to.y === u.y)) return { ok: false, reason: 'Не дойти' };
+      return { ok: true, cost: n.cost };
+    }
+    if (c.type === 'strike') { const t = byId(s, c.target); if (u.ap < 1) return { ok: false, reason: 'Нужно 1 очко' }; return t && alive(t) && t.side === 'B' && cheb(u, t) <= 1 ? { ok: true } : { ok: false, reason: 'Нужен соседний враг' }; }
+    if (c.type === 'lift') { const t = byId(s, c.target); if (u.ap < N.liftAp) return { ok: false, reason: `Нужно ${N.liftAp} очка` }; return t && t.kind === 'hero' && alive(t) && t.downed && cheb(u, t) <= 1 ? { ok: true } : { ok: false, reason: 'Нужен лежащий союзник рядом' }; }
+    if (c.type === 'play') return validCard(s, u, c.card, { unit: c.target, cell: c.cell });
+    return { ok: false, reason: 'Неизвестная команда' };
+  }
+  function apply(s, c) {
+    const v = validate(s, c);
+    if (!v.ok) return { ok: false, error: v.reason, events: [] };
+    const ev = [];
+    const u = c.unit ? byId(s, c.unit) : null;
+    switch (c.type) {
+      case 'move': {
+        const map = paths(s, u, heroMoveBudget(u));
+        const n = map.get(ck(c.to.x, c.to.y));
+        let cost = n.cost;
+        const free = Math.min(u.freeStep, cost); u.freeStep -= free; cost -= free;
+        const fromBank = Math.min(u.steps, cost); u.steps -= fromBank; cost -= fromBank;
+        const apNeed = Math.ceil(cost / N.stepsPerAp); u.ap -= apNeed; u.steps += apNeed * N.stepsPerAp - cost;
+        stat(s, 'apMove', apNeed);
+        walk(s, u, pathTo(map, c.to.x, c.to.y), ev);
+        checkEnd(s, ev);
+        break;
+      }
+      case 'strike': { const t = byId(s, c.target); u.ap -= 1; stat(s, 'strikes'); attack(s, u, t, N.strike, null, ev, { crit: d20(s) >= N.critOn, what: 'базовый удар' }); checkEnd(s, ev); break; }
+      case 'lift': { const t = byId(s, c.target); u.ap -= N.liftAp; log(ev, `${u.name} поднимает ${t.name}.`, 'good'); heal(s, t, N.liftHp, ev); stat(s, 'lifts'); break; }
+      case 'play': playCard(s, u, c.card, { unit: c.target, cell: c.cell }, ev); break;
+      case 'endHeroes': endHeroPhase(s, ev); break;
+      case 'enemyStep': enemyStep(s, ev); break;
+    }
+    return { ok: true, events: ev };
+  }
+
+  const API = {
+    createBattle, apply, validate, validCard, cardArea, paths, pathTo, heroMoveBudget, lineFirstTargets, coneCells, lineCells, sq2,
+    byId, unitAt, heroes, enemies, alive, up, cheb, ck, los, surfAt, wallAt, solid, isExit, enemyDmgBonus, escalation, DIRS, sign,
+  };
+  if (typeof module !== 'undefined' && module.exports) module.exports = API;
+  root.KE = API;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+<script>
+/* =====================================================================
+ * «Клетка и кость v2» — ИИ отряда.
+ * Принцип: перебрать разумные ходы (дойти + сыграть карту), каждый проиграть
+ * на копии боя и оценить результат: урон врагам, контроль, сколько герои
+ * получат от показанных намерений врагов. Выбрать лучший. Враги ходят по
+ * своим схемам в движке — им ИИ не нужен.
+ * ===================================================================== */
+(function (root) {
+  'use strict';
+  const K = root.K2 || require('./data.js');
+  const E = root.KE || require('./engine.js');
+  const clone = (s) => { const c = JSON.parse(JSON.stringify(s)); c.sim = true; return c; };
+
+  /* ---------- сколько урона прилетит героям в ход врагов ---------- */
+  function incoming(s) {
+    const inc = {};
+    const add = (id, v) => (inc[id] = (inc[id] || 0) + v);
+    const hs = s.units.filter((u) => u.side === 'A' && E.up(u));
+    for (const e of E.enemies(s)) {
+      if (e.st.stun || e.st.frozen || !e.intent) continue;
+      const I = e.intent, D = K.ENEMIES[e.key];
+      let t = I.target && E.byId(s, I.target);
+      if (!t || !E.up(t)) t = hs.slice().sort((a, b) => E.cheb(a, e) - E.cheb(b, e))[0];
+      if (I.kind === 'boom') { for (const c of I.cells || []) { const v = E.unitAt(s, c.x, c.y); if (v && v.side === 'A') add(v.id, I.dmg); } continue; }
+      if (!t) continue;
+      const still = e.st.prone || e.st.stuck;
+      const reach = still ? 1 : D.move + 1;
+      const d = E.cheb(e, t);
+      if (I.kind === 'smash' || I.kind === 'pounce' || I.kind === 'guard') { if (d <= reach) add(t.id, I.dmg); else if (d <= reach + 1) add(t.id, I.dmg * 0.3); }
+      else if (I.kind === 'cleave') { for (const h of hs) if (E.cheb(h, t) <= 1 && E.cheb(e, h) <= reach + 1) add(h.id, I.dmg); }
+      else if (I.kind === 'shoot' || I.kind === 'bolt') {
+        const see = E.los(s, e, t, true, e), sf = E.surfAt(s, t.x, t.y);
+        let dmg = I.dmg * (I.kind === 'bolt' ? K.elMult(e.el, t.el) : 1) - (sf && sf.id === 'rocks' ? 2 : 0);
+        if (I.kind === 'bolt' && e.el === 'fire') dmg += 2;
+        add(t.id, Math.max(0, dmg) * (see ? 1 : d <= D.range + 1 ? 0.6 : 0.3));
+      }
+    }
+    for (const h of hs) if (h.st.burn) add(h.id, h.st.burn);
+    return inc;
+  }
+
+  /* ---------- оценка положения (больше — лучше для отряда) ---------- */
+  const STANCE_VAL = { tide: 3, stormbird: 2.5, mountain: 2 };
+  function value(s) {
+    if (s.winner === 'A') return 1e4 - s.round;
+    if (s.winner === 'B') return -1e4;
+    let v = 0;
+    const inc = incoming(s);
+    for (const e of s.units.filter((u) => u.side === 'B')) {
+      if (e.dead) { v += e.leader ? 45 : 11; continue; }
+      v -= e.hp + e.shield * 0.6;
+      if (e.leader) v -= e.hp * 0.8;
+      if (e.st.stun || e.st.frozen) v += 2 + (e.intent ? e.intent.dmg * 0.2 : 0);
+      if (e.st.burn) v += e.st.burn * (e.st.burn + 1) * 0.4;
+      if (e.st.wet) v += 0.6;
+      if ((e.st.prone || e.st.stuck) && e.intent && ['smash', 'cleave', 'pounce'].includes(e.intent.kind)) v += 1;
+      if (e.intent && e.intent.kind === 'boom' && (e.st.stun || e.st.frozen)) v += 4;
+    }
+    for (const h of E.heroes(s)) {
+      if (h.out || h.dead) { v -= 45; continue; }
+      if (h.downed) { v -= 24 - (h.downed > 1 ? 4 : 0); continue; }
+      const got = Math.max(0, (inc[h.id] || 0) - h.shield);
+      const after = h.hp - got;
+      v += after > 0 ? after + 0.15 * Math.min(h.shield, 8) : -18 + h.hp * 0.2;
+      if (h.st.stun || h.st.frozen) v -= 6;
+      if (h.st.prone) v -= 1.5;
+      if (h.st.stuck) v -= 1;
+      const sf = E.surfAt(s, h.x, h.y);
+      if (sf && sf.id === 'lava') v -= 4; else if (sf && sf.id === 'burning') v -= 1.5;
+      for (const st of h.stances) v += STANCE_VAL[st] || 0;
+      if (h.ap > 0) v += 0.35 * h.hand.filter((c) => c.id !== 'regroup').length;
+      if (s.goal === 'exit') { let d = 99; for (let y = 0; y < s.h; y++) for (let x = 0; x < s.w; x++) if (E.isExit(s, x, y)) d = Math.min(d, Math.max(Math.abs(x - h.x), Math.abs(y - h.y))); v -= 2.5 * d + (d === 0 ? -4 : 0); }
+    }
+    const cart = E.byId(s, 'cart');
+    if (cart && !cart.dead) v += 1.6 * (cart.hp - Math.max(0, (inc.cart || 0) - cart.shield));
+    return v;
+  }
+
+  /* ---------- варианты ходов ---------- */
+  function withPos(u, p, fn) { const ox = u.x, oy = u.y; u.x = p.x; u.y = p.y; try { return fn(); } finally { u.x = ox; u.y = oy; } }
+  function plansFor(s, u) {
+    const plans = [];
+    const budget = E.heroMoveBudget(u);
+    const map = E.paths(s, u, budget);
+    const here = { x: u.x, y: u.y, cost: 0 };
+    const cells = [...map.values()].sort((a, b) => a.cost - b.cost);
+    const apAfterMove = (c) => { let cost = c.cost - Math.min(u.freeStep, c.cost); cost -= Math.min(u.steps, cost); return u.ap - Math.ceil(Math.max(0, cost) / K.NUM.stepsPerAp); };
+    const mv = (c) => (c.x === u.x && c.y === u.y ? [] : [{ type: 'move', unit: u.id, to: { x: c.x, y: c.y } }]);
+    const foes = E.enemies(s);
+    const seen = new Map(); // ключ действия -> сколько позиций уже взяли
+    const take = (key, c, cmd, limit) => { const n = seen.get(key) || 0; if (n >= (limit || 2)) return; seen.set(key, n + 1); plans.push([...mv(c), cmd]); };
+    for (const c of cells) {
+      const apLeft = apAfterMove(c);
+      if (apLeft < 0) continue;
+      withPos(u, c, () => {
+        // базовый удар и подъём союзника
+        if (apLeft >= 1) for (const t of foes) if (E.cheb(c, t) <= 1) take('strike' + t.id, c, { type: 'strike', unit: u.id, target: t.id });
+        if (apLeft >= K.NUM.liftAp) for (const a of E.heroes(s)) if (E.alive(a) && a.downed && E.cheb(c, a) <= 1) take('lift' + a.id, c, { type: 'lift', unit: u.id, target: a.id }, 1);
+        for (const card of u.hand) {
+          const C = K.CARDS[card.id];
+          if (C.cost > apLeft) continue;
+          const play = (extra) => Object.assign({ type: 'play', unit: u.id, card: card.uid }, extra);
+          const ok = (extra) => E.validCard(s, u, card.uid, { unit: extra.target, cell: extra.cell }).ok;
+          switch (C.target) {
+            case 'none': case 'self': if (c === cells[0]) take(card.id, c, play({}), 1); break;
+            case 'enemiesAround': if (ok({})) take(card.id, c, play({}), 2); break;
+            case 'adj': case 'lineFirst': for (const t of foes) if (ok({ target: t.id })) take(card.id + t.id, c, play({ target: t.id })); break;
+            case 'ally': for (const a of E.heroes(s)) if (E.alive(a) && ok({ target: a.id })) take(card.id + a.id, c, play({ target: a.id }), 1); break;
+            case 'lineDir': case 'cone': for (const [dx, dy] of E.DIRS) {
+              const cell = { x: c.x + dx, y: c.y + dy };
+              if (!ok({ cell })) continue;
+              const area = E.cardArea(s, u, card, { cell });
+              const hits = area.filter((p) => { const o = E.unitAt(s, p.x, p.y); return o && o.side === 'B'; }).length;
+              if (hits) take(card.id + ':' + hits + ':' + dx + dy, c, play({ cell }), 1);
+            } break;
+            case 'area2': if (c === cells[0] || c.cost <= 2) for (const t of foes) for (const [ax, ay] of [[0, 0], [-1, 0], [0, -1], [-1, -1]]) { const cell = { x: t.x + ax, y: t.y + ay }; if (ok({ cell })) take(card.id + cell.x + ',' + cell.y, c, play({ cell }), 1); } break;
+            case 'emptyCell': if (c === cells[0]) for (let y = 0; y < s.h; y++) for (let x = 0; x < s.w; x++) {
+              const cell = { x, y };
+              // стена: рядом с врагом (наковальня) или прикрыть союзника
+              const nearFoe = foes.some((t) => E.cheb(t, cell) === 1), nearAlly = E.heroes(s).some((a) => E.up(a) && E.cheb(a, cell) === 1);
+              if ((nearFoe || nearAlly) && ok({ cell })) take(card.id + x + ',' + y, c, play({ cell }), 1);
+            } break;
+            case 'path': if (c === cells[0]) {
+              const pm = E.paths(s, u, C.n);
+              const scored = [];
+              for (const d of pm.values()) {
+                if (d.x === u.x && d.y === u.y) continue;
+                const path = E.pathTo(pm, d.x, d.y), hit = new Set();
+                for (const p of [{ x: u.x, y: u.y }, ...path]) for (const t of foes) if (E.cheb(t, p) <= 1) hit.add(t.id);
+                if (hit.size) scored.push({ d, n: hit.size });
+              }
+              scored.sort((a, b) => b.n - a.n).slice(0, 4).forEach((x) => take(card.id + x.d.x + ',' + x.d.y, c, play({ cell: { x: x.d.x, y: x.d.y } }), 1));
+            } break;
+            case 'move': if (c === cells[0]) { const pm = E.paths(s, u, C.n, { ignoreSurf: true }); [...pm.values()].filter((d) => d.cost >= 2).forEach((d) => take('dash' + d.x + ',' + d.y, c, play({ cell: { x: d.x, y: d.y } }), 1)); } break;
+          }
+        }
+      });
+    }
+    // просто отойти/встать (лучшие несколько клеток)
+    for (const c of cells) if (c.cost > 0 && apAfterMove(c) >= 0) plans.push(mv(c));
+    return plans;
+  }
+
+  function simulate(s, plan) {
+    const c = clone(s);
+    for (const cmd of plan) { const r = E.apply(c, cmd); if (!r.ok) return null; }
+    return c;
+  }
+  // лучший следующий шаг для отряда (или конец хода героев)
+  let lastBest = null;
+  function nextCommand(s) {
+    if (s.winner) return null;
+    if (s.phase === 'enemies') return { type: 'enemyStep' };
+    const base = value(s);
+    let best = null, bv = base + 0.05;
+    for (const u of E.heroes(s)) {
+      if (!E.up(u) || (u.ap <= 0 && u.freeStep <= 0 && u.steps <= 0 && !u.hand.some((c) => K.CARDS[c.id].cost === 0))) continue;
+      for (const plan of plansFor(s, u)) {
+        const r = simulate(s, plan);
+        if (!r) continue;
+        const apSpent = u.ap - E.byId(r, u.id).ap;
+        const v = value(r) - 0.06 * apSpent;
+        if (v > bv) { bv = v; best = plan; }
+      }
+    }
+    lastBest = best && { value: bv, base };
+    return best ? best[0] : { type: 'endHeroes' };
+  }
+
+  const API = { nextCommand, value, incoming, plansFor };
+  if (typeof module !== 'undefined' && module.exports) module.exports = API;
+  root.KAI = API;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+<script>
+(() => {
+'use strict';
+const $ = (q) => document.querySelector(q);
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const E = KE, AI = KAI;
+let S = null, sel = null, mode = null, busy = false, aiOn = false, speed = 1;
+const SPEEDS = [[1, 'обычная'], [0.4, 'быстрая'], [0.1, 'турбо']];
+let speedI = 0;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms * speed));
+const cpx = () => $('#board').clientWidth / 8;
+const elIcon = (el) => (el ? K2.ELEMENTS[el].icon : '');
+const elColor = (el) => (el ? K2.ELEMENTS[el].color : '#777');
+
+/* ---------- поле ---------- */
+function renderBoard() {
+  const b = $('#board');
+  [...b.querySelectorAll('.cell')].forEach((n) => n.remove());
+  const c = cpx();
+  const bombs = new Set(); S.bombs.forEach((bm) => bm.cells.forEach((x) => bombs.add(x.x + ',' + x.y)));
+  for (const e of E.enemies(S)) if (e.intent && e.intent.kind === 'boom') (e.intent.cells || []).forEach((x) => bombs.add(x.x + ',' + x.y));
+  const marks = highlights();
+  for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
+    const d = document.createElement('div');
+    const g = S.grid[y][x];
+    d.className = 'cell' + ((x + y) % 2 ? ' alt' : '') + (g === '#' ? ' rock' : '') + (g === 'E' ? ' exit' : '') + (bombs.has(x + ',' + y) ? ' bomb' : '');
+    d.style.left = x * c + 'px'; d.style.top = y * c + 'px';
+    d.dataset.x = x; d.dataset.y = y;
+    const sf = E.surfAt(S, x, y);
+    if (sf) d.innerHTML += `<div class="sf" style="background:${K2.SURFACES[sf.id].color}" title="${esc(K2.SURFACES[sf.id].name)}"></div>`;
+    const w = E.wallAt(S, x, y);
+    if (w) d.innerHTML += `<div class="wall">${w.hp}</div>`;
+    const m = marks[x + ',' + y];
+    if (m) { d.classList.add(...m.cls); if (m.cost != null) d.dataset.cost = m.cost; }
+    b.appendChild(d);
+  }
+}
+function renderTokens() {
+  const b = $('#board'), c = cpx();
+  const seen = new Set();
+  for (const u of S.units) {
+    if (u.dead || u.out) { const el = b.querySelector(`.tok[data-id="${u.id}"]`); if (el) el.remove(); continue; }
+    seen.add(u.id);
+    let el = b.querySelector(`.tok[data-id="${u.id}"]`);
+    if (!el) { el = document.createElement('div'); el.className = 'tok'; el.dataset.id = u.id; b.appendChild(el); }
+    el.style.transform = `translate(${u.x * c}px,${u.y * c}px)`;
+    el.className = `tok ${u.kind === 'cart' ? 'cart A' : u.side}${sel === u.id ? ' sel' : ''}${u.downed ? ' down' : ''}`;
+    const emb = (u.kind === 'hero' ? K2.HEROES[u.key].emblem : u.kind === 'cart' ? '⛟' : K2.ENEMIES[u.key].emblem).replace(/\uFE0E/g, '');
+    const sts = Object.entries(u.st || {}).filter(([k]) => K2.STATES[k]).map(([k, v]) => `<span title="${esc(K2.STATES[k].name)}">${K2.STATES[k].icon}${K2.STATES[k].charges ? v : ''}</span>`).join('');
+    let intent = '';
+    if (u.side === 'B' && u.intent) {
+      const I = u.intent, t = I.target && E.byId(S, I.target);
+      const icon = { smash: '⚔', cleave: '⚔⚔', shoot: '➶', bolt: elIcon(u.el), mend: '✚', guard: '⛊', pounce: '⚡', mark: '◎', boom: '💥' }[I.kind] || '?';
+      intent = `<div class="intent${t && t.side === 'A' && sel === t.id ? ' tg' : ''}">${icon}${I.dmg ? ' ' + I.dmg : ''}${t && t.side === 'A' ? ' → ' + esc(t.name[0]) : ''}</div>`;
+    }
+    el.innerHTML = `${intent}<div class="disc">${emb}</div>${u.el ? `<div class="el" style="background:${elColor(u.el)}">${elIcon(u.el)}</div>` : ''}${u.shield ? `<div class="sh">⛨${u.shield}</div>` : ''}<div class="sts">${sts}</div>${u.leader ? '<div class="ldr">👑︎</div>' : ''}<div class="hp"><i style="width:${Math.max(0, (100 * u.hp) / u.maxHp)}%"></i></div>`;
+  }
+  drawLines();
+}
+function drawLines() {
+  const svg = $('#lines'), c = cpx();
+  svg.setAttribute('viewBox', `0 0 ${c * 8} ${c * 8}`);
+  let h = '';
+  const focus = tipUnit;
+  for (const e of E.enemies(S)) {
+    if (!e.intent || !e.intent.target) continue;
+    const t = E.byId(S, e.intent.target); if (!t || t.side !== 'A') continue;
+    if (!(focus === e.id || (sel && sel === t.id))) continue;
+    h += `<line x1="${(e.x + 0.5) * c}" y1="${(e.y + 0.5) * c}" x2="${(t.x + 0.5) * c}" y2="${(t.y + 0.5) * c}" stroke="#ff8a7a" stroke-width="3" stroke-dasharray="6 5" opacity=".8"/>`;
+  }
+  svg.innerHTML = h;
+}
+function floatText(unitId, text, cls) {
+  const u = E.byId(S, unitId); if (!u) return;
+  const c = cpx(), f = document.createElement('div');
+  f.className = 'float ' + (cls || 'info'); f.textContent = text;
+  f.style.left = (u.x + 0.5) * c + 'px'; f.style.top = u.y * c + 'px';
+  $('#board').appendChild(f); setTimeout(() => f.remove(), 1000);
+}
+
+/* ---------- подсветки ---------- */
+function curHero() { const u = sel && E.byId(S, sel); return u && u.kind === 'hero' && E.up(u) ? u : null; }
+function highlights() {
+  const out = {};
+  const mark = (x, y, cls, cost) => { const k = x + ',' + y; (out[k] = out[k] || { cls: [] }).cls.push(cls); if (cost != null) out[k].cost = cost; };
+  const u = curHero();
+  if (!u || S.phase !== 'heroes' || S.winner || busy || aiOn) return out;
+  if (!mode) {
+    const map = E.paths(S, u, E.heroMoveBudget(u));
+    for (const n of map.values()) if (n.x !== u.x || n.y !== u.y) { let cost = n.cost - Math.min(u.freeStep, n.cost); cost -= Math.min(u.steps, cost); mark(n.x, n.y, 'reach', Math.ceil(Math.max(0, cost) / 2) + ' оч.'); }
+    return out;
+  }
+  for (const t of targetsFor(u, mode)) mark(t.x, t.y, 'tgt');
+  if (mode.hover) for (const a of mode.hover) mark(a.x, a.y, 'area');
+  return out;
+}
+// цели для выбранного действия: { x, y, unit?, cell? }
+function targetsFor(u, m) {
+  const res = [];
+  if (m.kind === 'strike') { for (const e of E.enemies(S)) if (E.cheb(u, e) <= 1) res.push({ x: e.x, y: e.y, unit: e.id }); return res; }
+  if (m.kind === 'lift') { for (const a of E.heroes(S)) if (E.alive(a) && a.downed && E.cheb(u, a) <= 1) res.push({ x: a.x, y: a.y, unit: a.id }); return res; }
+  const C = K2.CARDS[m.cardId];
+  const v = (tg) => E.validCard(S, u, m.uid, tg).ok;
+  switch (C.target) {
+    case 'adj': case 'lineFirst': for (const e of E.enemies(S)) if (v({ unit: e.id })) res.push({ x: e.x, y: e.y, unit: e.id }); break;
+    case 'ally': for (const a of E.heroes(S)) if (E.alive(a) && v({ unit: a.id })) res.push({ x: a.x, y: a.y, unit: a.id }); break;
+    default:
+      for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) if (v({ cell: { x, y } })) res.push({ x, y, cell: { x, y } });
+  }
+  return res;
+}
+
+/* ---------- панель героя ---------- */
+function renderSide() {
+  const hs = E.heroes(S);
+  $('#tabs').innerHTML = hs.map((h) => `<button class="htab${sel === h.id ? ' sel' : ''}" data-hero="${h.id}"><b>${K2.HEROES[h.key].emblem} ${esc(h.name)}</b><small>${h.out ? 'выбыл' : h.downed ? `при смерти (${h.downed})` : `${h.hp}/${h.maxHp} ОЗ${h.shield ? ' · ⛨' + h.shield : ''}`}</small><div class="pips">${Array.from({ length: 4 }, (_, i) => `<i class="${i < h.ap ? 'on' : ''}"></i>`).join('')}${h.steps ? `<small style="margin-left:4px">+${h.steps} шаг</small>` : ''}${h.freeStep ? '<small style="margin-left:4px">+ветер</small>' : ''}</div></button>`).join('');
+  const u = sel && E.byId(S, sel);
+  const H = u && u.kind === 'hero' ? K2.HEROES[u.key] : null;
+  $('#heroInfo').innerHTML = H ? `<b style="color:var(--ink)">${esc(H.name)}, ${esc(H.title)}</b> — ${K2.ROLE_RU[H.role]}, ${K2.ELEMENTS[H.el].name.toLowerCase()}. Стойкость: ${K2.ELEMENTS[K2.ELEMENTS[H.el].beats].name.toLowerCase()}, слабость: ${K2.ELEMENTS[Object.keys(K2.ELEMENTS).find((k) => K2.ELEMENTS[k].beats === H.el)].name.toLowerCase()}.<br>${esc(H.passiveText)}${u.stances.length ? '<br>Стойки: ' + u.stances.map((s) => esc(Object.values(K2.CARDS).find((c) => c.stance === s).name)).join(', ') : ''}<br>Колода: ${u.draw.length}, сброс: ${u.discard.length}` : '';
+  const can = u && u.kind === 'hero' && E.up(u) && S.phase === 'heroes' && !S.winner && !busy && !aiOn;
+  $('#hand').innerHTML = u && u.kind === 'hero' ? u.hand.map((c) => {
+    const C = K2.CARDS[c.id], off = !can || u.ap < C.cost;
+    return `<button class="card ${C.el || ''}${mode && mode.uid === c.uid ? ' sel' : ''}${off ? ' off' : ''}" data-card="${c.uid}"><span class="cost">${C.cost}</span><b>${esc(C.name)}</b><small>${K2.TYPE_RU[C.type]}${C.el ? ' · ' + K2.ELEMENTS[C.el].name.toLowerCase() : C.role ? ' · роль' : ' · общая'}${C.personal ? ' · личная' : ''}</small><p>${esc(C.text)}</p></button>`;
+  }).join('') || '<small>Карт в руке нет.</small>' : '';
+  $('#acts').innerHTML = `<button class="btn${mode && mode.kind === 'strike' ? ' on' : ''}" id="aStrike" ${can && u.ap >= 1 ? '' : 'disabled'}>Удар (1 оч., 3 урона)</button><button class="btn${mode && mode.kind === 'lift' ? ' on' : ''}" id="aLift" ${can && u.ap >= 2 ? '' : 'disabled'}>Поднять (2 оч.)</button><span style="flex:1"></span><button class="btn pri" id="aEnd" ${S.phase === 'heroes' && !S.winner && !busy && !aiOn ? '' : 'disabled'}>Конец хода отряда</button>`;
+  const G = K2.GOALS[S.goal];
+  $('#goalLine').textContent = `Цель: ${G.name}${S.goal === 'survive' ? ` (раунд ${S.round} из ${S.turnsGoal})` : ''}${S.goal === 'exit' ? ` (удержано ${S.exitHold || 0} из ${K2.NUM.exitHold})` : ''}${S.goal === 'leader' && E.byId(S, S.leaderId) ? ` · вожак ${E.byId(S, S.leaderId).hp} ОЗ` : ''} · раунд ${S.round}${E.escalation(S) ? ` · враги звереют +${E.escalation(S)}` : ''}`;
+  $('#status').textContent = S.winner ? (S.winner === 'A' ? 'Победа!' : 'Поражение.') : S.phase === 'enemies' ? 'Ходят враги…' : mode ? 'Выберите цель. Esc — отмена.' : curHero() ? `Ходит ${curHero().name}: клик по клетке — идти, по карте — сыграть.` : 'Выберите героя.';
+}
+function render() { renderBoard(); renderTokens(); renderSide(); }
+
+/* ---------- журнал ---------- */
+function addLog(evs) {
+  const box = $('#log');
+  for (const e of evs) if (e.t === 'log') { const p = document.createElement('p'); p.className = e.cls || ''; p.textContent = e.text; box.appendChild(p); }
+  box.scrollTop = box.scrollHeight;
+}
+function showFloats(evs) { for (const e of evs) if (e.t === 'float') floatText(e.unit, e.text, e.color); }
+
+/* ---------- команды ---------- */
+async function exec(cmd) {
+  const r = E.apply(S, cmd);
+  if (!r.ok) { $('#status').textContent = r.error; return false; }
+  addLog(r.events); render(); showFloats(r.events);
+  if (S.winner) return true;
+  if (S.phase === 'enemies') await enemyPhase();
+  return true;
+}
+async function enemyPhase() {
+  busy = true; render();
+  while (S.phase === 'enemies' && !S.winner) {
+    await sleep(420);
+    const r = E.apply(S, { type: 'enemyStep' });
+    addLog(r.events); render(); showFloats(r.events);
+  }
+  busy = false;
+  if (!curHero()) sel = (E.heroes(S).find(E.up) || {}).id || null;
+  render();
+  if (aiOn && !S.winner) aiLoop();
+}
+async function aiLoop() {
+  if (busy) return;
+  busy = true;
+  while (aiOn && !S.winner && S.phase === 'heroes') {
+    const c = AI.nextCommand(S);
+    if (!c) break;
+    if (c.unit) sel = c.unit;
+    const r = E.apply(S, c);
+    if (!r.ok) { E.apply(S, { type: 'endHeroes' }); }
+    addLog(r.events || []); render(); showFloats(r.events || []);
+    await sleep(c.type === 'endHeroes' ? 200 : 520);
+  }
+  busy = false;
+  if (S.phase === 'enemies' && !S.winner) await enemyPhase();
+  render();
+}
+
+/* ---------- ввод ---------- */
+$('#board').addEventListener('click', async (ev) => {
+  if (busy || aiOn || !S || S.winner || S.phase !== 'heroes') return;
+  const cell = ev.target.closest('.cell'); if (!cell) return;
+  const x = +cell.dataset.x, y = +cell.dataset.y;
+  const who = E.unitAt(S, x, y);
+  const u = curHero();
+  if (mode && u) {
+    const t = targetsFor(u, mode).find((t) => t.x === x && t.y === y);
+    if (!t) { mode = null; render(); return; }
+    const m = mode; mode = null;
+    if (m.kind === 'strike') return exec({ type: 'strike', unit: u.id, target: t.unit });
+    if (m.kind === 'lift') return exec({ type: 'lift', unit: u.id, target: t.unit });
+    return exec({ type: 'play', unit: u.id, card: m.uid, target: t.unit, cell: t.cell });
+  }
+  if (who && who.kind === 'hero') { sel = who.id; render(); return; }
+  if (who && who.side === 'B' && u && E.cheb(u, who) <= 1 && u.ap >= 1) return exec({ type: 'strike', unit: u.id, target: who.id });
+  if (u) await exec({ type: 'move', unit: u.id, to: { x, y } });
+});
+let tipUnit = null;
+$('#board').addEventListener('mousemove', (ev) => {
+  const cell = ev.target.closest('.cell');
+  const tip = $('#tip');
+  if (!cell || !S) { tip.hidden = true; return; }
+  const x = +cell.dataset.x, y = +cell.dataset.y;
+  // предпросмотр области карты
+  const u = curHero();
+  if (mode && mode.cardId && u) {
+    const C = K2.CARDS[mode.cardId];
+    let area = null;
+    if ((C.target === 'lineDir' || C.target === 'cone') && E.cheb(u, { x, y }) === 1) area = E.cardArea(S, u, { id: mode.cardId }, { cell: { x, y } });
+    if (C.target === 'area2' && x < 7 && y < 7) area = E.sq2(x, y);
+    const key = area ? JSON.stringify(area) : '';
+    if (key !== mode.hoverKey) { mode.hover = area; mode.hoverKey = key; renderBoard(); }
+  }
+  const o = E.unitAt(S, x, y), sf = E.surfAt(S, x, y), w = E.wallAt(S, x, y);
+  const lines = [];
+  if (o) {
+    if (o.kind === 'hero') { const H = K2.HEROES[o.key]; lines.push(`<b>${esc(o.name)}</b> — ${K2.ROLE_RU[H.role]}, ${K2.ELEMENTS[o.el].name.toLowerCase()}. ${o.hp}/${o.maxHp} ОЗ${o.shield ? ', щит ' + o.shield : ''}`); }
+    else if (o.kind === 'cart') lines.push(`<b>Повозка</b> ${o.hp}/${o.maxHp}`);
+    else {
+      const D = K2.ENEMIES[o.key], I = o.intent, t = I && I.target && E.byId(S, I.target);
+      const weak = Object.keys(K2.ELEMENTS).find((k) => K2.ELEMENTS[k].beats === o.el);
+      lines.push(`<b>${esc(o.name)}</b> (${K2.ELEMENTS[o.el].name.toLowerCase()}) — ${o.hp}/${o.maxHp} ОЗ${o.shield ? ', щит ' + o.shield : ''}`);
+      lines.push(esc(D.desc));
+      lines.push(`Слабость: ${K2.ELEMENTS[weak].name.toLowerCase()}, стойкость: ${K2.ELEMENTS[K2.ELEMENTS[o.el].beats].name.toLowerCase()}.`);
+      if (I) lines.push(`<span style="color:var(--bad)">Намерение: ${K2.INTENT_RU[I.kind]}${I.dmg ? ', ' + I.dmg + ' урона' : ''}${t ? ' → ' + esc(t.name) : ''}</span>`);
+      if (o.leader) lines.push('Вожак: +1 урона себе и врагам в радиусе 2.');
+    }
+    for (const [k, v] of Object.entries(o.st || {})) if (K2.STATES[k]) lines.push(`${K2.STATES[k].icon} ${K2.STATES[k].name}${K2.STATES[k].charges ? ' ' + v : ''}: ${K2.STATES[k].desc}`);
+  }
+  if (sf) lines.push(`<i>${esc(K2.SURFACES[sf.id].name)}</i> (${sf.ttl} х.): ${esc(K2.SURFACES[sf.id].desc)}`);
+  if (w) lines.push(`Стена: прочность ${w.hp}, ещё ${w.ttl} х.`);
+  if (S.grid[y][x] === 'E') lines.push('Выход');
+  const nt = o && o.side === 'B' ? o.id : null;
+  if (nt !== tipUnit) { tipUnit = nt; drawLines(); }
+  if (!lines.length) { tip.hidden = true; return; }
+  tip.innerHTML = lines.join('<br>'); tip.hidden = false;
+  tip.style.left = Math.min(ev.clientX + 14, innerWidth - 300) + 'px'; tip.style.top = ev.clientY + 14 + 'px';
+});
+$('#board').addEventListener('mouseleave', () => { $('#tip').hidden = true; tipUnit = null; drawLines(); });
+document.addEventListener('click', (ev) => {
+  const tab = ev.target.closest('[data-hero]'); if (tab) { sel = tab.dataset.hero; mode = null; render(); return; }
+  const card = ev.target.closest('[data-card]');
+  if (card) {
+    const u = curHero(); if (!u || busy || aiOn) return;
+    const c = u.hand.find((x) => x.uid === card.dataset.card), C = K2.CARDS[c.id];
+    if (u.ap < C.cost) { $('#status').textContent = 'Не хватает очков.'; return; }
+    if (['none', 'self', 'enemiesAround'].includes(C.target)) { mode = null; exec({ type: 'play', unit: u.id, card: c.uid }); return; }
+    mode = mode && mode.uid === c.uid ? null : { kind: 'card', uid: c.uid, cardId: c.id };
+    render(); return;
+  }
+  if (ev.target.id === 'aStrike') { mode = mode && mode.kind === 'strike' ? null : { kind: 'strike' }; render(); }
+  if (ev.target.id === 'aLift') { mode = mode && mode.kind === 'lift' ? null : { kind: 'lift' }; render(); }
+  if (ev.target.id === 'aEnd') { mode = null; exec({ type: 'endHeroes' }); }
+});
+document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') { mode = null; render(); } });
+addEventListener('resize', () => S && render());
+
+/* ---------- меню ---------- */
+$('#nGoal').innerHTML = Object.entries(K2.GOALS).map(([k, g]) => `<option value="${k}">${esc(g.name)}</option>`).join('');
+$('#nFoes').innerHTML = Array.from({ length: 6 }, (_, i) => `<select data-foe="${i}"><option value="">—</option>${Object.entries(K2.ENEMIES).map(([k, e]) => `<option value="${k}">${esc(e.name)}</option>`).join('')}</select>`).join('');
+$('#bNew').onclick = () => { $('#nSeed').value = Math.floor(Math.random() * 1e6); $('#nAI').checked = aiOn; $('#mNew').classList.add('show'); };
+$('#nClose').onclick = () => $('#mNew').classList.remove('show');
+$('#bRules').onclick = () => $('#mRules').classList.add('show');
+$('#rClose').onclick = () => $('#mRules').classList.remove('show');
+$('#nGo').onclick = () => {
+  const foes = [...document.querySelectorAll('[data-foe]')].map((s) => s.value).filter(Boolean);
+  aiOn = $('#nAI').checked; $('#bAI').textContent = 'Отряд: ' + (aiOn ? 'ИИ' : 'игрок'); $('#bAI').classList.toggle('on', aiOn);
+  $('#mNew').classList.remove('show');
+  start({ seed: +$('#nSeed').value || 1, goal: $('#nGoal').value, diff: $('#nDiff').value, enemies: foes.length ? foes : null });
+};
+$('#bAI').onclick = () => { aiOn = !aiOn; $('#bAI').textContent = 'Отряд: ' + (aiOn ? 'ИИ' : 'игрок'); $('#bAI').classList.toggle('on', aiOn); mode = null; render(); if (aiOn && S && !busy) aiLoop(); };
+$('#bSpeed').onclick = () => { speedI = (speedI + 1) % SPEEDS.length; speed = SPEEDS[speedI][0]; $('#bSpeed').textContent = 'Скорость: ' + SPEEDS[speedI][1]; };
+function start(opts) {
+  const r = E.createBattle(opts);
+  S = r.state; mode = null; busy = false;
+  [...document.querySelectorAll('.tok')].forEach((t) => t.remove());
+  $('#log').innerHTML = '';
+  addLog(r.events);
+  sel = E.heroes(S)[0].id;
+  render();
+  if (aiOn) aiLoop();
+}
+if (/[#&]test\b/.test(location.hash)) window.__v2 = { S: () => S, E, AI, start };
+start({ seed: Math.floor(Math.random() * 1e6), goal: 'kill' });
+})();
+</script>
+</body>
+</html>
