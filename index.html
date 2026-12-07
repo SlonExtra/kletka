@@ -1051,6 +1051,8 @@ section.shut{flex:none!important;min-height:0!important}section.shut .usBody{dis
 @keyframes edgeBurn{to{filter:drop-shadow(0 0 9px #ffb34a) drop-shadow(0 2px 1px #000b) brightness(1.2)}}
 @keyframes edgePop{0%{scale:1.5;filter:brightness(2.2)}60%{scale:.95}100%{scale:1}}
 .fieldEdge.ed-wood::after,.fieldEdge.ed-stone::after,.fieldEdge.ed-low::after{display:none}
+.umEco{grid-column:1/-1;justify-content:space-between;flex-wrap:nowrap;gap:3px 4px;font-size:10.5px;letter-spacing:-.01em;padding-top:6px;border-top:1px solid #ffffff14}.umEco span{display:inline-flex;align-items:center;gap:3px;white-space:nowrap}.umEco .pip{width:10px;height:10px}.umEco small{color:#c7cef3}
+#tip h4+p.m{margin-top:0}#tip h4{margin:6px 0 2px}#tip h4:first-child{margin-top:0}
 </style>
 <!-- kik-interface-dec -->
 </head>
@@ -6718,8 +6720,7 @@ function hoverTip(cell, mx, my) {
   }
   if (!t) {
     const ter = E.terrainAt(S, cell.x, cell.y);
-    const objectTip=cellEl(cell.x,cell.y)?.title;
-    const terTxt = objectTip ? `<h4>${esc(objectTip)}</h4><p class="m">${esc(ter?.desc||'')}</p>` : ter && ter.desc ? `<h4>${esc(ter.name)}</h4><p class="m">${esc(ter.desc)}</p>` : '';
+    const terTxt = fieldTipHTML(S, cell) || (ter && ter.desc ? `<h4>${esc(ter.name)}</h4><p class="m">${esc(ter.desc)}</p>` : '');
     if (active && mode.type === 'move' && reachCache) {
       const r = reachCache.get(E.ck(cell.x, cell.y));
       if (r && r.cost) return showTip(`${terTxt}<p>Идти: ${r.cost} движения из ${u.move}</p>${r.risk ? '<p class="dis">⚠ Удар вдогонку или вход в опасную зону</p>' : ''}`, mx, my);
@@ -6757,6 +6758,14 @@ function slotsText(u) {
 }
 function renderCard() { refreshPetHud(); const u = curU(); if (!u) return; $('#unitCard').innerHTML = cardMiniHTML(u); }
 // Короткая карточка героя над панелью действий: портрет, здоровье, движение, искры. Всё остальное — по нажатию.
+// Что у пешки осталось на этот ход: основное действие, бонусное действие, реакция (+ атаки, если их несколько).
+function umPips(u) {
+  const pip = (cls, on) => `<i class="pip ${cls}${on ? '' : ' used'}"></i>`;
+  const atk = u.extraAttacks && (u.attacksLeft || u.actions > 0) ? ` <small>атак: ${u.attacksLeft || u.extraAttacks + 1}</small>` : '';
+  return `<span title="Основное действие${u.actions > 0 ? ' — есть' : ' — потрачено'}">${pip('action', u.actions > 0)}${u.actions > 1 ? '×' + u.actions : ''}Действие${atk}</span>`
+    + `<span title="Бонусное действие${u.bonus > 0 ? ' — есть' : ' — потрачено'}">${Array.from({ length: u.bonusActions || 1 }, (_, i) => pip('bonus', u.bonus > i)).join('')}Бонус</span>`
+    + `<span title="Реакция (удар вдогонку, щит…)${u.reaction > 0 ? ' — есть' : ' — потрачена'}">${pip('react', u.reaction > 0)}Реакция</span>`;
+}
 function cardMiniHTML(u) {
   const hpPct = Math.max(0, Math.min(100, (u.hp / u.maxHp) * 100)), low = hpPct <= 30 ? ' low' : hpPct <= 60 ? ' mid' : '';
   const sl = [1, 2, 3].filter((l) => u.slotsMax?.[l]).map((l) => `<span class="slv" title="Искры ${l} круга: ${u.res.slots[l]} из ${u.slotsMax[l]}"><small>${l}</small>${'✦'.repeat(u.res.slots[l])}<i>${'✧'.repeat(u.slotsMax[l] - u.res.slots[l])}</i></span>`).join('');
@@ -6765,7 +6774,8 @@ function cardMiniHTML(u) {
     <div class="umBody"><div class="umName">${esc(u.name)}${fx ? `<span class="umFx">${fx}</span>` : ''}</div>
       <div class="umHp${low}" title="Очки здоровья"><i style="width:${hpPct}%"></i><b>${u.hp} / ${u.maxHp}</b></div>
       <div class="umRow"><span title="Движение: осталось клеток в этот ход">👣 <b>${u.move}</b>/${u.speedNow}</span>${sl ? `<span class="umSl" title="Искры — ячейки заклинаний">${sl}</span>` : ''}</div>
-    </div>`;
+    </div>
+    <div class="umRow umEco">${umPips(u)}</div>`;
 }
 function cardHTML(u, full, popup, split) {
   const st = Object.entries(u.stats).map(([k, v]) => `<div>${D.STAT_SHORT[k]}<b>${fmt(E.mod(v))}</b></div>`).join('');
@@ -6807,6 +6817,40 @@ function syncTurnGlow() {
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && document.title.startsWith('▶')) setTimeout(() => { if (!document.hidden) document.title = 'Клетка и кость'; }, 3000); });
 let prepSelected=null, wallSide='N',wallSpan=1,siteMode=false,renderedField=null,renderedRevision=-1;
+// Подробная подсказка о клетке поля: что здесь и как это работает.
+const FIELD_TIP={
+  turret:o=>`Турель изобретателя: прочность ${o.hp??10}/10, защита 14. В конце хода хозяина стреляет в ближайшего врага в 8 клетках (1к8 колющим). Её можно сломать атакой.`,
+  mine:()=>'Мина изобретателя. Враг, который на неё наступит, получит 2к6 огнём (Ловкость — половина) и упадёт. Враги не видят её, пока не найдут поиском.',
+  trap:()=>'Капкан. Кто на него наступит — застрянет: не сможет ходить, пока не вырвется (действие «Вырваться», Сила СЛ 12). Спрятан, пока его не найдут поиском.',
+  brazier:()=>'Жаровня. Встань рядом и опрокинь её за бонус (▲): выбранная соседняя клетка загорится на 2 раунда (1к6 огнём).',
+  rope:()=>'Подвес — груз на верёвке. Ударь по этой клетке атакой — груз рухнет: 3к6 дробящего тому, кто под ним (Ловкость СЛ 13 — половина).',
+  ladder:()=>'Лестница. Отсюда можно подняться на высокий уступ, куда иначе не залезть.',
+  loot:o=>`Тайник: ${o.gold||'немного'} золота. Встань рядом — появится кнопка «Подобрать» (бонус ▲).`,
+  lure:()=>'Приманка. Пока лежит (2 раунда), звери-враги в начале хода бросают Мудрость: провал — бегут к ней и тратят основное действие на еду.',
+  lever:()=>'Рычаг.'
+};
+const TERRAIN_TIP={
+  column:'Не пройти, закрывает обзор. Стоящий рядом — в укрытии (+2 к защите от дальних атак).',
+  barrel:'Не пройти, рядом — укрытие. От огня взрывается: 2к6 огнём всем на соседних клетках, вокруг всё горит 2 раунда.',
+  stump:'Пройти можно. Стоящий за пнём — в укрытии от дальних атак.',
+  cliff:'Высота 2: дальние атаки сверху +2, снизу −2. С земли сюда не забраться — нужна лестница или соседняя возвышенность.',
+  roots:'Клетка стоит 2 движения. Корни держатся, пока друид сосредоточен на «Путах».',
+  ice:'Кто ступит — бросок Ловкости (СЛ 10), провал: падает и заканчивает движение. Огонь растапливает лёд.'
+};
+const EDGE_TIP={wood:'Сквозь неё не пройти и не выстрелить. Её можно сломать атакой по клетке рядом; огонь её поджигает.',stone:'Сквозь неё не пройти и не выстрелить. Ломается только дробящим уроном или взрывом.',low:'Перешагнуть можно, сквозь видно. Кто стоит за ней — в укрытии (+2 к защите от дальних атак с этой стороны).',door:'Дверь.'};
+function fieldTipHTML(s,p){
+  if(!s?.field)return '';
+  const t=E.terrainAt(s,p.x,p.y),o=E.objectAt(s,p),k=E.ck(p.x,p.y),out=[];
+  if(t&&t.id!=='floor'&&t.id!=='bridge'){const d=TERRAIN_TIP[t.id]||t.desc||'';if(d||t.name)out.push(`<h4>${esc(t.name)}</h4>${d?`<p class="m">${esc(d)}</p>`:''}`);}
+  const seen=o&&!((o.type==='trap'||o.type==='mine')&&!o.seen&&o.team!=='A');
+  if(seen&&E.OBJECT_RULES[o.type])out.push(`<h4>${esc(E.OBJECT_RULES[o.type][0])}</h4><p class="m">${esc((FIELD_TIP[o.type]||(()=>''))(o))}</p>`);
+  const edges=[...new Set(['N','E','S','W'].map(d=>E.edgeAt(s,p.x,p.y,d)).filter(Boolean))];
+  for(const e of edges)out.push(`<h4>${esc(E.EDGE_RULES[e.type][0])} · ${e.hp}/${e.max}</h4><p class="m">${esc(EDGE_TIP[e.type]||'')}${e.burning?' Сейчас горит: −5 прочности каждый раунд.':''}</p>`);
+  if(s.field.burn[k])out.push(`<h4>Огонь</h4><p class="m">1к6 огнём при входе и в начале хода в огне. Погаснет через ${Math.max(1,s.field.burn[k]-s.round)} раунд.</p>`);
+  if(s.field.flow[k]&&!s.field.ice[k])out.push(`<h4>Течение</h4><p class="m">Кто закончит ход в этой воде, того снесёт на ${s.field.flow[k].n} кл. ${s.field.flow[k].dy>0?'вниз':'вверх'}.</p>`);
+  if(s.field.ice[k])out.push(`<p class="m">Лёд растает через ${Math.max(0,s.field.ice[k].until-s.round)} раунд.</p>`);
+  return out.join('');
+}
 function fieldCaption(s,p){
   const t=E.terrainAt(s,p.x,p.y),o=E.objectAt(s,p),e=E.edgeChoice(s,p),k=E.ck(p.x,p.y);
   const named=o&&!((o.type==='trap'||o.type==='mine')&&!o.seen&&o.team!=='A')?E.OBJECT_RULES[o.type][0]:'';
@@ -6837,7 +6881,7 @@ function renderFieldObjects(){
     const glyph=!art&&seenObj?E.OBJECT_RULES[seenObj.type]?.[1]||'':'';
     if(glyph){const n=document.createElement('span');n.className='fieldStamp';n.textContent=glyph;tile.append(n);}
     for(const side of ['N','E','S','W']){const e=E.edgeAt(S,x,y,side);if(e&&e.x===x&&e.y===y&&e.side===side){const ek=x+','+y+side,n=document.createElement('i');n.className='fieldEdge '+side+' ed-'+e.type+(e.open?' opened':'')+(e.hp<e.max/2?' hurt':'')+(e.burning?' burning':'')+(fresh&&!edgeSeen.has(ek)?' fresh':'');edgeSeen.add(ek);tile.append(n);}}
-    if(cover||art||glyph||obj||E.edgeChoice(S,p))tile.title=fieldCaption(S,p);else tile.removeAttribute('title');
+    tile.removeAttribute('title');if(cover||art||glyph||obj||E.edgeChoice(S,p))tile.setAttribute('aria-label',fieldCaption(S,p));else tile.removeAttribute('aria-label');
   }
 }
 function renderPreparation(){
