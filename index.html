@@ -1005,6 +1005,13 @@ body.inLesson .boardwrap{padding-bottom:var(--coachH,0px)}body.inLesson #bBag,bo
 .ulList li.ulRound{color:var(--cel-gold,#f3bf50);font-weight:700;border:0;padding-top:6px}
 .ulList li.hit,.ulList li.bad,.ulList li.death{color:#ffb3a8}.ulList li.good,.ulList li.win{color:#9ef0b0}.ulList li.miss{color:#a9b2dc}
 .bar .ab:has(.cnt) .nm{padding:0 11px}
+.usToggle{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;background:none;border:0;padding:0;margin:0 0 6px;color:inherit;cursor:pointer;text-align:left}
+.usToggle h3{margin:0}.usToggle span{font-size:12px;color:#9aa3d6;white-space:nowrap}.usToggle:hover span{color:#ffe17a}
+.usBody{min-height:0;display:flex;flex-direction:column;flex:1}.usFeat .usBody{display:block}
+section.shut{flex:none!important;min-height:0!important}section.shut .usBody{display:none}section.shut .usToggle{margin:0}
+.unitSheet.sideShut{grid-template-columns:minmax(0,1.1fr) minmax(170px,220px)}.unitSheet.hero.sideShut{grid-template-columns:minmax(180px,.75fr) minmax(0,1.3fr) minmax(170px,220px)}
+.unitSheet.sideShut .usSide{align-self:start}
+#mMon .sheet.wideSheet:has(.sideShut){width:min(1020px,96vw)}
 </style>
 <!-- kik-interface-dec -->
 </head>
@@ -8745,17 +8752,34 @@ $('#monBody').addEventListener('click', (e) => {
   closeModal('mMon');
   human([{ type: 'loot', unitId: curU().id, bodyId: btn.dataset.searchBody, item:btn.dataset.lootItem, leave:btn.dataset.lootItem?$('#monBody').querySelector(`[data-leave-body="${CSS.escape(btn.dataset.searchBody)}"]`)?.value:null }]);
 });
+// Особенности и личный журнал в карточке можно свернуть; выбор запоминается.
+function usSideFit() {
+  const sheet = $('#monBody .unitSheet'); if (!sheet) return;
+  const parts = [...sheet.querySelectorAll('[data-us-part]')];
+  sheet.classList.toggle('sideShut', parts.length > 0 && parts.every((p) => p.classList.contains('shut')));
+}
+$('#monBody').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-us]'); if (!b) return;
+  const key = b.dataset.us, sec = b.closest('[data-us-part]'), shut = !sec.classList.contains('shut');
+  cfg.cardHide = { ...(cfg.cardHide || {}), [key]: shut }; save();
+  sec.classList.toggle('shut', shut); b.setAttribute('aria-expanded', String(!shut)); b.title = shut ? 'Показать' : 'Скрыть';
+  b.querySelector('span').textContent = shut ? '▸ показать' : '▾ скрыть';
+  usSideFit();
+});
 function unitFeats(u) { const f = [...(u.features || [])]; if (u.pet && D.Economy.DESC[u.pet]) f.push(D.Economy.DESC[u.pet]); return f; }
 function openMonCard(unit) {
   if (!unit) return;
   // Всё на одном экране, без прокрутки: слева герой, по центру цифры, справа особенности и личный журнал.
-  const logBox = `<section class="usLog"><h3>Журнал: ${esc(unit.name)}</h3>${unitLogHTML(unit)}</section>`;
+  const hide = cfg.cardHide || {};
+  const part = (key, cls, title, body) => `<section class="${cls}${hide[key] ? ' shut' : ''}" data-us-part="${key}"><button type="button" class="usToggle" data-us="${key}" aria-expanded="${!hide[key]}" title="${hide[key] ? 'Показать' : 'Скрыть'}"><h3>${title}</h3><span aria-hidden="true">${hide[key] ? '▸ показать' : '▾ скрыть'}</span></button><div class="usBody">${body}</div></section>`;
+  const logBox = part('log', 'usLog', 'Журнал: ' + esc(unit.name), unitLogHTML(unit));
   if (unit.kind === 'monster' && unit.tpl && D.MONSTERS[unit.tpl]) $('#monBody').innerHTML = `<div class="unitSheet mon"><div class="usMain">${bestCardHTML(unit.tpl, unit)}</div><div class="usSide">${logBox}</div></div>`;
   else {
     const feats = unitFeats(unit);
     $('#monBody').innerHTML = `<div class="unitSheet${unit.kind === 'hero' ? ' hero' : ''}">${unit.kind === 'hero' ? `<div class="usFig">${heroFigure(unit)}</div>` : ''}<div class="usMain"><div class="best">${cardHTML(unit, true, true, true)}</div></div>
-      <div class="usSide">${feats.length ? `<section class="usFeat"><h3>Особенности</h3><ul>${feats.map((f) => `<li>${esc(f)}</li>`).join('')}</ul></section>` : ''}${logBox}</div></div>`;
+      <div class="usSide">${feats.length ? part('feat', 'usFeat', 'Особенности', `<ul>${feats.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>`) : ''}${logBox}</div></div>`;
   }
+  usSideFit();
   $('#mMon .sheet').classList.add('wideSheet');
   hideTip(); openModal('mMon');
 }
