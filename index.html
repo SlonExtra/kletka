@@ -2337,7 +2337,7 @@ const HERO_LOOKS = {
     deepPack:['Бездонный мешок','back',9,300,'rare'],potionBelt:['Пояс с подсумками','belt',2,100,'uncommon'],
     rareEgg:['Крапчатое яйцо',null,0,90,'rare'],legendEgg:['Золотое яйцо',null,0,360,'legendary']
   };
-  for(const [id,[name,slot,extra,price,rarity]] of Object.entries(gear))D.ITEMS[id]={name,slot,extra,price,rarity,icon:slot==='belt'?'belt':'supplies',desc:extra?'Расширяет сумку игрока на '+extra+' клетки.'+(id==='potionBelt'?' Первое зелье в бою выпивается бесплатно.':''):'Вынесите яйцо на аванпост. Детёныш вылупится после следующей вылазки.'};
+  for(const [id,[name,slot,extra,price,rarity]] of Object.entries(gear))D.ITEMS[id]={name,slot,extra,price,rarity,icon:slot==='belt'?'belt':'supplies',desc:extra?'Расширяет сумку героя на '+extra+' клетки.'+(id==='potionBelt'?' Первое зелье в бою выпивается бесплатно.':''):'Вынесите яйцо на аванпост. Детёныш вылупится после следующей вылазки.'};
   function size(id){
     const d=D.itemDef(id)||D.CONSUMABLES[id]||{};
     if(d.size && Array.isArray(d.size))return d.size;
@@ -2350,7 +2350,14 @@ const HERO_LOOKS = {
     return [1,2];
   }
   function ids(cargo){const list=(cargo?.items||[]).slice();for(const [id,count] of Object.entries(cargo?.supplies||{}))for(let i=0;i<count;i++)list.push(id);return list;}
-  function capacity(run,pid){return 12+run.party.filter(h=>!h.dead&&(h.origOwner||h.owner)===pid).reduce((n,h)=>n+(h.spec.pet==='donkey'?3:0)+Object.values(h.spec.equip||{}).reduce((t,id)=>t+(gear[id]?.[2]||0),0),0);}
+  // Сумки теперь у каждого героя своя: ключ 'h0', 'h1'… (номер героя в отряде). Золото — по-прежнему кошелёк игрока.
+  function keyHero(run,key){const m=/^h(\d+)$/.exec(key||'');return m?run.party?.[+m[1]]:null;}
+  function keyPid(run,key){const h=keyHero(run,key);return h?(h.origOwner||h.owner):key;}
+  function heroKeys(run,pid,alive=false){return (run.party||[]).map((h,i)=>[h,i]).filter(([h])=>(h.origOwner||h.owner)===pid&&(!alive||!h.dead)).map(([,i])=>'h'+i);}
+  function canUseBag(run,pid,key){const h=keyHero(run,key);return !!h&&(h.owner===pid||h.origOwner===pid);}
+  function pile(run){if(!run.floorCache||run.floorCache.floor!==run.floor)run.floorCache={floor:run.floor,items:[],supplies:{},gold:0};run.floorCache.items||=[];run.floorCache.supplies||={};return run.floorCache;}
+  function ownCargo(run,pid){const c={items:[],supplies:{},gold:run.wallet?.[pid]||0};for(const k of heroKeys(run,pid)){c.items.push(...(run.bags?.[k]||[]));for(const [id,n] of Object.entries(run.provisions?.[k]||{}))if(n>0)c.supplies[id]=(c.supplies[id]||0)+n;}return c;}
+  function capacity(run,pid){const h=keyHero(run,pid);if(h)return 12+(h.spec.pet==='donkey'?3:0)+Object.values(h.spec.equip||{}).reduce((t,id)=>t+(gear[id]?.[2]||0),0);return 12+run.party.filter(h=>!h.dead&&(h.origOwner||h.owner)===pid).reduce((n,h)=>n+(h.spec.pet==='donkey'?3:0)+Object.values(h.spec.equip||{}).reduce((t,id)=>t+(gear[id]?.[2]||0),0),0);}
   function place(items,w,limit,saved=[]){
     const counts={}, pieces=items.map((id,i)=>({id,key:id+'#'+(counts[id]=(counts[id]||0)+1),i,dim:size(id)}));
     const ordered=pieces.slice().sort((a,b)=>b.dim[0]*b.dim[1]-a.dim[0]*a.dim[1]||a.i-b.i);
@@ -2377,12 +2384,12 @@ const HERO_LOOKS = {
   }
   function baseFor(run,pid){return D.Tower.baseFor?D.Tower.baseFor(run,pid):run.base;}
   function supplyBag(run,pid){run.provisions ||= {};return run.provisions[pid] ||= {};}
-  function cargo(run,pid){return {items:run.bags[pid]||[],supplies:supplyBag(run,pid)};}
-  function layout(run,pid,bank=false){const base=baseFor(run,pid);return place(ids(bank?base:cargo(run,pid)),bank?8:3,bank?48:capacity(run,pid),bank?base.layout:run.layouts?.[pid]);}
-  function fits(run,pid,more,{bank=false}={}){const b=baseFor(run,pid);return !!place([...ids(bank?b:cargo(run,pid)),...more],bank?8:3,bank?48:capacity(run,pid));}
+  function cargo(run,pid){run.bags||={};return {items:run.bags[pid]||(run.bags[pid]=[]),supplies:supplyBag(run,pid)};}
+  function layout(run,pid,bank=false){const base=baseFor(run,keyPid(run,pid));return place(ids(bank?base:cargo(run,pid)),bank?8:3,bank?48:capacity(run,pid),bank?base.layout:run.layouts?.[pid]);}
+  function fits(run,pid,more,{bank=false}={}){const b=baseFor(run,keyPid(run,pid));return !!place([...ids(bank?b:cargo(run,pid)),...more],bank?8:3,bank?48:capacity(run,pid));}
   function missing(id){return 'Нет места: нужно '+size(id).join('×');}
   function reposition(run,pid,a){
-    const bank=!!a.bank, base=baseFor(run,pid);if(bank&&run.pending?.type!=='outpost')return 'Склад далеко';
+    const bank=!!a.bank, base=baseFor(run,keyPid(run,pid));if(bank&&run.pending?.type!=='outpost')return 'Склад далеко';
     const w=bank?8:3,limit=bank?48:capacity(run,pid),list=ids(bank?base:cargo(run,pid));
     let grid=layout(run,pid,bank);if(!grid)return 'Не удалось уложить вещи';
     if(a.auto)grid=place(list,w,limit);else {
@@ -2398,7 +2405,33 @@ const HERO_LOOKS = {
   function give(c,id,n=1){if(D.CONSUMABLES[id])c.supplies[id]=(c.supplies[id]||0)+n;else for(let i=0;i<n;i++)c.items.push(id);}
   function remove(c,id){if(D.CONSUMABLES[id]){if(!(c.supplies[id]>0))return false;c.supplies[id]--;return true;}const i=c.items.indexOf(id);if(i<0)return false;c.items.splice(i,1);return true;}
   function migrate(run){
-    if(run.economyVersion)return;
+    if(!run.economyVersion)migrateV1(run);
+    if(run.economyVersion<2)toHeroBags(run);
+  }
+  // v2: общая сумка игрока → по сумке на героя; что не влезло — на склад (на аванпосте) или в общую кучу этажа
+  function toHeroBags(run){
+    run.economyVersion=2;
+    const oldBags=run.bags||{},oldProv=run.provisions||{},oldLayouts=run.layouts||{};run.bags={};run.provisions={};run.layouts={};
+    run.party.forEach((h,i)=>{run.bags['h'+i]=[...(/^h\d+$/.test('h'+i)&&oldBags['h'+i]||[])];run.provisions['h'+i]={...(oldProv['h'+i]||{})};if(oldLayouts['h'+i])run.layouts['h'+i]=oldLayouts['h'+i];});
+    for(const {pid} of run.players){
+      const list=sortValue(ids({items:oldBags[pid]||[],supplies:oldProv[pid]||{}}));
+      const keys=[...heroKeys(run,pid,true),...heroKeys(run,pid).filter(k=>keyHero(run,k).dead)];
+      for(const id of list){
+        const k=keys.find(k=>place([...ids(cargo(run,k)),id],3,capacity(run,k)));
+        if(k)give(cargo(run,k),id);
+        else if(run.pending?.type==='outpost')give(baseFor(run,pid),id);
+        else give(pile(run),id);
+      }
+      if(run.pending?.type==='outpost')stow(baseFor(run,pid));
+    }
+    const p=run.pending;
+    if(p?.type==='battle'&&p.opts){
+      p.opts.packs=Object.fromEntries(run.party.map((h,i)=>['h'+i,{items:[...run.bags['h'+i]],supplies:{...run.provisions['h'+i]},gold:0}]));
+      p.opts.bagOwners=run.party.map((h,i)=>'h'+i);p.opts.packLimits=Object.fromEntries(run.party.map((h,i)=>['h'+i,capacity(run,'h'+i)]));
+      if(p.commands?.length){p.commands=[];run.journal?.push({floor:run.floor,text:'Сумки разделены по героям. Текущий бой начался заново; противники и награды прежние.'});}
+    }
+  }
+  function migrateV1(run){
     run.economyVersion=1; const first=run.players[0].pid;
     Object.assign(supplyBag(run,first),run.stash||{});run.stash={};assign(run.party,pid=>baseFor(run,pid));
     if(run.pending?.type==='battle' && run.pending.opts && !run.pending.opts.packs){
@@ -2478,7 +2511,7 @@ const HERO_LOOKS = {
     if(consume&&n>0)supplies.scoutScroll=n-1;
     return n;
   }
-  D.Economy={stow,scoutSupply,PETS,DESC,START,elements,normalize,initBase,assign,fitPets,capacity,place,ids,fits,layout,reposition,supplyBag,cargo,missing,migrate,settle,size,sortValue,give,remove,stock,market,baseFor,gainFeed};
+  D.Economy={keyPid,keyHero,heroKeys,canUseBag,pile,ownCargo,stow,scoutSupply,PETS,DESC,START,elements,normalize,initBase,assign,fitPets,capacity,place,ids,fits,layout,reposition,supplyBag,cargo,missing,migrate,settle,size,sortValue,give,remove,stock,market,baseFor,gainFeed};
 })(typeof window!=='undefined'?window.DND:globalThis.DND);
   DND.HERO_LOOKS = HERO_LOOKS;
   DND.heroLook = function (spec) {
@@ -5034,7 +5067,7 @@ const HERO_LOOKS = {
 
   /* ---------- виды этажей ---------- */
   const NODES = {
-    combat:   { name: 'Бой', icon: 'swords', desc: 'Обычная стычка. Добыча остаётся на телах врагов.' },
+    combat:   { name: 'Бой', icon: 'swords', desc: 'Обычная стычка. Добыча с врагов попадёт в общую кучу этажа.' },
     elite:    { name: 'Элита', icon: 'skull', desc: 'Тяжёлый бой с отборными врагами. Предмет получше и железный сундук.' },
     rest:     { name: 'Привал', icon: 'fire', desc: 'Костёр: ночлег или вылазка за припасами.' },
     shop:     { name: 'Торговец', icon: 'coin', desc: 'Покупка и продажа. Здесь же храм — воскресить павших.' },
@@ -5165,10 +5198,10 @@ const HERO_LOOKS = {
     const personal = !!DND.Tower.supplyBag;
     for (const pid of ids) {
       const c = shares[pid] = DND.emptyCargo();
-      c.items.push(...bagOf(run,pid)); c.gold = goldOf(run,pid);
+      for (const k of DND.Economy.heroKeys(run,pid)) c.items.push(...bagOf(run,k)); c.gold = goldOf(run,pid);
       for (const h of run.party) if (!h.dead && (h.origOwner || h.owner)===pid) c.items.push(...Object.values(h.spec.equip || {}).filter(Boolean));
       if (!personal) continue;
-      for (const [id,n] of Object.entries(DND.Tower.supplyBag(run,pid))) {
+      for (const [id,n] of Object.entries(DND.Economy.ownCargo(run,pid).supplies)) {
         const own = Math.min(n,run.withdrawnSupplies?.[pid]?.[id] || 0);
         if (own) c.supplies[id] = own;
         if (n>own) found[id]=(found[id]||0)+n-own;
@@ -5208,19 +5241,28 @@ const HERO_LOOKS = {
     DND.Economy?.settle?.(run,outcome,baseFor);
     run.receipt=total;
     run.over=outcome; run.pending={type:'over'};
-    for(const {pid} of run.players) { run.wallet[pid]=0; run.bags[pid]=[]; if (DND.Tower.supplyBag) for(const k of Object.keys(DND.Tower.supplyBag(run,pid))) delete DND.Tower.supplyBag(run,pid)[k]; }
+    for(const {pid} of run.players) run.wallet[pid]=0;
+    for(const k of Object.keys(run.bags||{})) run.bags[k]=[];
+    for(const k of Object.keys(run.provisions||{})) run.provisions[k]={};
+    delete run.floorCache;
     for(const h of run.party) h.spec.equip={};
     run.stash={};
     note(run,outcome==='lose'?'Отряд пал. Имущество на аванпосте уцелело.':'Вынесенный груз распределён по личным складам.');
   }
 
 
-  function moveStock(run, pid, direction, kind, id, amount) {
+  function moveStock(run, pid, direction, kind, id, amount, key) {
     if (run.pending?.type !== 'outpost' || !run.players.some((p) => p.pid === pid)) return 'Склад доступен при подготовке отряда';
     if (!['take', 'store'].includes(direction) || !Number.isSafeInteger(amount) || amount < 1) return 'Укажите количество';
-    const take = direction === 'take', bag = bagOf(run,pid), base = baseFor(run,pid);
-    const bins=DND.Tower.supplyBag ? DND.Tower.supplyBag(run,pid) : run.stash;
-    if ((kind==='item' || kind==='supply') && DND.Economy && amount<=1000 && !DND.Economy.fits(run,pid,Array(amount).fill(id),{bank:!take})) return 'Нет места для этого груза';
+    const take = direction === 'take', base = baseFor(run,pid);
+    if (kind !== 'gold') {
+      if (take) key = pickKey(run, pid, key, Array(Math.min(amount, 1000)).fill(id));
+      else if (!(key && DND.Economy.canUseBag(run, pid, key))) key = DND.Economy.heroKeys(run, pid).find((k) => kind === 'item' ? bagOf(run, k).includes(id) : (supplyBag(run, k)[id] || 0) >= amount);
+      if (!key) return take ? 'Нет героя с местом в сумке' : 'Предмет уже перемещён';
+    }
+    const bag = kind !== 'gold' ? bagOf(run,key) : null;
+    const bins = kind !== 'gold' ? supplyBag(run,key) : null;
+    if ((kind==='item' || kind==='supply') && DND.Economy && amount<=1000 && !DND.Economy.fits(run,take?key:pid,Array(amount).fill(id),{bank:!take})) return 'Нет места для этого груза';
     if (kind!=='gold' && amount>1000) return 'Слишком много предметов';
     if (kind === 'item') {
       const src = take ? base.items : bag, dst = take ? bag : base.items;
@@ -5261,10 +5303,10 @@ const HERO_LOOKS = {
     run.tower=Math.min(Math.max(0,Math.floor(o.tower)||0),run.base.unlockedTower||0,3);
     run.seals=(run.base.clearedTowers||[]).includes(run.tower)?Array.from(new Set((o.seals||[]).filter(k=>['elite','lift'].includes(k)))):[];
     run.rng = run.seed | 0;
-    for (const p of players) { run.wallet[p.pid] = 0; run.bags[p.pid] = []; }
-    run.party.forEach((h) => { delete h.spec.owner; });
+    for (const p of players) run.wallet[p.pid] = 0;
+    run.party.forEach((h, i) => { delete h.spec.owner; run.bags['h' + i] = []; });
     DND.Economy.assign(run.party,pid=>DND.Economy.baseFor(run,pid));
-    run.economyVersion=1;
+    run.economyVersion=2;
     run.party.forEach((_, i) => fullHero(run, i));
     run.choices = makeChoices(run);
     note(run, `Отряд собирается на аванпосте. Сложность: ${DIFFICULTY[run.difficulty].name}.`);
@@ -5288,7 +5330,13 @@ const HERO_LOOKS = {
   // ведущий меняется каждый этаж: он выбирает дверь, награду, исход события
   const leaderPid = (run) => run.players[(run.floor - 1) % run.players.length].pid;
   const playerName = (run, pid) => (run.players.find((p) => p.pid === pid) || { name: '?' }).name;
-  const bagOf = (run, pid) => run.bags[pid] || (run.bags[pid] = []);
+  const bagOf = (run, pid) => (run.bags ||= {})[pid] || (run.bags[pid] = []);
+  // какую сумку взять: указанную (если она своя и туда влезает) или первую свою, куда влезает
+  function pickKey(run, pid, want, items = []) {
+    const E = DND.Economy, own = E.heroKeys(run, pid, true), fit = (k) => !items.length || E.fits(run, k, items);
+    if (want && E.canUseBag(run, pid, want) && fit(want)) return want;
+    return own.find(fit) || (want && E.canUseBag(run, pid, want) ? want : own[0]) || null;
+  }
   const goldOf = (run, pid) => run.wallet[pid] || 0;
   const totalGold = (run) => Object.values(run.wallet).reduce((a, b) => a + b, 0);
   // золото делится по числу героев игрока: взял двоих — получаешь две доли
@@ -5304,10 +5352,18 @@ const HERO_LOOKS = {
     if (amount > 0) run.stats.gold += amount;
   }
   function spend(run, pid, amount) { if (goldOf(run, pid) < amount) return false; run.wallet[pid] -= amount; return true; }
-  function transfer(run, fromPid, bagIdx, toPid) {
-    const id = bagOf(run, fromPid)[bagIdx]; if (!id || !run.bags[toPid]) return 'Нет предмета';
-    if(!DND.Economy.fits(run,toPid,[id]))return DND.Economy.missing(id);
-    bagOf(run, fromPid).splice(bagIdx, 1); bagOf(run, toPid).push(id); return null;
+  // передать вещь из сумки своего героя в сумку другого героя (своего или чужого)
+  function transfer(run, pid, fromKey, bagIdx, toKey, supplyId) {
+    if (!DND.Economy.canUseBag(run, pid, fromKey)) return 'Это не ваш герой';
+    const to = DND.Economy.keyHero(run, toKey); if (!to || to.dead || toKey === fromKey) return 'Некому передать';
+    if (supplyId && DND.CONSUMABLES[supplyId]) { // расходник: одна штука
+      if (!(supplyBag(run, fromKey)[supplyId] > 0)) return 'Нет предмета';
+      if (!DND.Economy.fits(run, toKey, [supplyId])) return DND.Economy.missing(supplyId);
+      supplyBag(run, fromKey)[supplyId]--; DND.Economy.give(DND.Economy.cargo(run, toKey), supplyId); return null;
+    }
+    const id = bagOf(run, fromKey)[bagIdx]; if (!id) return 'Нет предмета';
+    if(!DND.Economy.fits(run,toKey,[id]))return DND.Economy.missing(id);
+    bagOf(run, fromKey).splice(bagIdx, 1); bagOf(run, toKey).push(id); return null;
   }
 
   /* ---------- двери этажа ---------- */
@@ -5417,8 +5473,8 @@ const HERO_LOOKS = {
       aiStyle: { explorer: 'dumb', balanced: 'smart', tactician: 'cruel', honour: 'cruel' }[run.difficulty] || 'smart',
       teams: { A: { name: 'Отряд', members, startEffects: run.blessing ? [run.blessing.effect] : [] }, B: { name: node.type === 'boss' ? (run.tower?'Чертог стража':bossPack(run,node).lair||'Логово босса') : node.type === 'elite' ? 'Элита' : 'Чудовища', members: list.map((k, i) => run.tower ? {monster:DND.fieldSpecies(run.tower,k,i,node.type==='boss'&&i===0),rankMonster:k,guardian:node.type==='boss'&&i===0,drop:drops[i]} : {monster:k,drop:drops[i]}) } },
       monsterMods: Object.assign({}, DIFFICULTY[run.difficulty].monsters, node.type === 'boss' ? { hpMult: (DIFFICULTY[run.difficulty].monsters.hpMult || 1) * (1 + (ACT_SCALE[act(run.floor)] - 1) / 2) * partyBossHp(members.length) } : {}),
-      packs:Object.fromEntries(run.players.map(({pid})=>[pid,{items:[...bagOf(run,pid)],supplies:{...supplyBag(run,pid)},gold:goldOf(run,pid)}])),
-      bagOwners:run.party.map(h=>h.origOwner||h.owner),packLimits:Object.fromEntries(run.players.map(({pid})=>[pid,DND.Economy.capacity(run,pid)])),
+      packs:Object.fromEntries(run.party.map((h,i)=>['h'+i,{items:[...bagOf(run,'h'+i)],supplies:{...supplyBag(run,'h'+i)},gold:0}])),
+      bagOwners:run.party.map((h,i)=>'h'+i),packLimits:Object.fromEntries(run.party.map((h,i)=>['h'+i,DND.Economy.capacity(run,'h'+i)])),
       stash: { A: Object.assign({}, run.stash) },
     };
     return opts;
@@ -5463,12 +5519,12 @@ const HERO_LOOKS = {
   }
 
   /* ---------- итог боя ---------- */
-  function creditFinds(run, cargo, pid, recovered) {
-    bagOf(run, pid).push(...cargo.items);
-    run.wallet[pid] += cargo.gold;
-    run.stats.gold += cargo.gold;
+  function creditFinds(run, cargo, key, recovered) {
+    const E = DND.Economy, pid = E.keyPid(run, key);
+    for (const id of E.ids({ items: cargo.items, supplies: cargo.supplies })) E.give(E.fits(run, key, [id]) ? E.cargo(run, key) : E.pile(run), id);
+    run.wallet[pid] = (run.wallet[pid] || 0) + (cargo.gold || 0);
+    run.stats.gold += cargo.gold || 0;
     if (!recovered) run.stats.items += cargo.items.length;
-    for (const [id, n] of Object.entries(cargo.supplies)) supplyBag(run,pid)[id] = (supplyBag(run,pid)[id] || 0) + n;
   }
 
   function collectBodies(run, pid, id) {
@@ -5478,8 +5534,8 @@ const HERO_LOOKS = {
     if (!available.length) return 'Уже собрано';
     let n=0; for (const b of available) {
       for(const item of DND.Economy.sortValue(DND.Economy.ids(b.cargo))){
-        if(!DND.Economy.fits(run,pid,[item]))continue;
-        DND.Economy.remove(b.cargo,item);DND.Economy.give(DND.Economy.cargo(run,pid),item);n++;if(!b.ally)run.stats.items++;
+        const key=pickKey(run,pid,null,[item]);if(!key||!DND.Economy.fits(run,key,[item]))continue;
+        DND.Economy.remove(b.cargo,item);DND.Economy.give(DND.Economy.cargo(run,key),item);n++;if(!b.ally)run.stats.items++;
       }
       if(b.cargo.gold){run.wallet[pid]+=b.cargo.gold;run.stats.gold+=b.cargo.gold;b.cargo.gold=0;n++;}
     }
@@ -5495,8 +5551,8 @@ const HERO_LOOKS = {
     if (!b || !DND.hasCargo(b.cargo)) return 'Уже собрано';
     if (itemId === 'gold') { if (!b.cargo.gold) return 'Золота нет'; run.wallet[pid] = (run.wallet[pid] || 0) + b.cargo.gold; run.stats.gold += b.cargo.gold; b.cargo.gold = 0; return null; }
     if (!DND.Economy.ids(b.cargo).includes(itemId)) return 'Уже собрано';
-    if (!DND.Economy.fits(run, pid, [itemId])) return DND.Economy.missing(itemId);
-    DND.Economy.remove(b.cargo, itemId); DND.Economy.give(DND.Economy.cargo(run, pid), itemId); if (!b.ally) run.stats.items++;
+    const key = pickKey(run, pid, null, [itemId]); if (!key || !DND.Economy.fits(run, key, [itemId])) return DND.Economy.missing(itemId);
+    DND.Economy.remove(b.cargo, itemId); DND.Economy.give(DND.Economy.cargo(run, key), itemId); if (!b.ally) run.stats.items++;
     return null;
   }
   function finishBattle(run, state) {
@@ -5509,7 +5565,9 @@ const HERO_LOOKS = {
       h.hp = e.hp; h.slots = e.slots; h.charges = e.charges;
       if (e.dead && !h.dead) {const pid=h.origOwner||h.owner;run.fallenPets||={};(run.fallenPets[pid]||=[]).push(h.spec.pet);h.dead = true; h.spec.equip = {}; h.spec.kitLost = true; run.stats.deaths++; note(run, `Пал герой: ${heroUnit(run, e.partyIndex).name}.`); }
     }
-    if(state.packs){for(const [pid,pack] of Object.entries(state.packs)){run.bags[pid]=pack.items;run.wallet[pid]=pack.gold;(run.provisions||={})[pid]=pack.supplies;}}
+    if(state.packs){for(const [key,pack] of Object.entries(state.packs)){
+      if(/^h\d+$/.test(key)){run.bags[key]=pack.items;(run.provisions||={})[key]=pack.supplies;const pid=DND.Economy.keyPid(run,key);run.wallet[pid]=(run.wallet[pid]||0)+(pack.gold||0);}
+      else {run.bags[key]=pack.items;run.wallet[key]=pack.gold;(run.provisions||={})[key]=pack.supplies;}}}
     else if(run.players.length)supplyBag(run,run.players[0].pid),run.provisions[run.players[0].pid]=ex.stash;
     run.stash={};
     run.blessing = null;
@@ -5523,7 +5581,7 @@ const HERO_LOOKS = {
     const bodies = [];
     for (const u of state.units) {
       if (u.dead && DND.hasCargo(u.drop)) bodies.push({ id: u.id, name: u.name, ally: u.team === 'A', cargo: u.drop });
-      if (!u.dead && DND.hasCargo(u.carried)) creditFinds(run, u.carried, run.party[u.partyIndex].owner, false);
+      if (!u.dead && DND.hasCargo(u.carried)) creditFinds(run, u.carried, 'h' + u.partyIndex, false);
     }
     if(['elite','boss'].includes(node.type)){
       const f=node.type==='elite'?randInt(run,3,5):randInt(run,10,15);DND.Economy.gainFeed(run,f);
@@ -5533,7 +5591,14 @@ const HERO_LOOKS = {
         if(target)target.cargo.items.push(egg);else bodies.push({id:'egg',name:'Гнездо',cargo:{items:[egg],gold:0,supplies:{}}});
       }
     }
-    const rewards = { type: 'reward', node: node.type, bodies, restLines, options: [], chest: null, chooser: leaderPid(run) };
+    const heap = DND.Economy.pile(run); let found = 0;
+    for (const b of bodies) {
+      for (const id of DND.Economy.ids(b.cargo)) { DND.Economy.give(heap, id); if (!b.ally) run.stats.items++; }
+      found += b.cargo.gold || 0;
+    }
+    if (found) gainGold(run, found);
+    bodies.length = 0;
+    const rewards = { type: 'reward', node: node.type, bodies, restLines, options: [], chest: null, chooser: leaderPid(run), lootGold: found };
     if (node.type === 'elite') run.stats.elites++;
     if (node.type === 'boss') {
       run.stats.bosses++;
@@ -5565,11 +5630,9 @@ const HERO_LOOKS = {
   function takeReward(run, idx, pid) {
     pid = pid || leaderPid(run);
     const p = run.pending; if (!p || p.type !== 'reward' || !p.options?.length) return;
-    if(idx!=null && p.options[idx] && !DND.Economy.fits(run,pid,Array(p.options[idx].count||1).fill(p.options[idx].id)))return DND.Economy.missing(p.options[idx].id);
     if (idx != null && p.options[idx] && p.taken == null) {
       const o = p.options[idx];
-      if (o.kind === 'item') { bagOf(run, pid).push(o.id); run.stats.items++; }
-      else supplyBag(run,pid)[o.id] = (supplyBag(run,pid)[o.id] || 0) + o.count;
+      DND.Economy.give(DND.Economy.pile(run), o.id, o.kind === 'item' ? 1 : o.count); if (o.kind === 'item') run.stats.items++;
       p.taken = idx; p.takenBy = pid;
     } else if (idx == null && p.taken == null) { const g = 15 + 5 * run.level; gainGold(run, g); p.taken = 'gold'; p.skipGold = g; }
   }
@@ -5586,8 +5649,7 @@ const HERO_LOOKS = {
     if (rarity === 'legendary') run.pity = 0;
     const id = DND.randomItem(R(run), rarity, run.party.map((h) => h.spec));
     const gold = randInt(run, C.gold[0], C.gold[1]);
-    const chestFind=(id)=>{if(DND.Economy.fits(run,pid,[id]))DND.Economy.give(DND.Economy.cargo(run,pid),id);
-      else {const remains=(run.pending.chestLeft ||= DND.emptyCargo());DND.Economy.give(remains,id);}};
+    const chestFind=(id)=>DND.Economy.give(DND.Economy.pile(run),id); // всё из сундука — в общую кучу этажа
     chestFind(id);gainGold(run,gold);run.stats.items++;(run.feed||={})[pid]=(run.feed?.[pid]||0)+randInt(run,2,8);
     const bonus = rnd(run) < 0.5 ? pick(run, ['potionHealing', 'alchemistFire', 'potionGreater']) : null;
     if (bonus) chestFind(bonus);
@@ -5633,22 +5695,23 @@ const HERO_LOOKS = {
     if(!keys.length)return 'Корзина пуста';
     for(const key of keys){const x=entry(key),n=cart[key];if(!x || (key.startsWith('item:')?Number(!x.sold):x.left)<n)return 'Товара уже нет';for(let i=0;i<n;i++)items.push(x.id);total+=(a.delivery?Math.ceil(x.price*1.15):x.price)*n;}
     if(goldOf(run,pid)<total)return 'Не хватает золота';
-    if(!DND.Economy.fits(run,pid,items,{bank:!!a.delivery}))return DND.Economy.missing(items.at(-1));
+    const bagKey=a.delivery?pid:pickKey(run,pid,a.bag,items);
+    if(!bagKey||!DND.Economy.fits(run,bagKey,items,{bank:!!a.delivery}))return DND.Economy.missing(items.at(-1));
     spend(run,pid,total);
     for(const key of keys){const x=entry(key);if(key.startsWith('item:'))x.sold=true;else x.left-=cart[key];}
-    const dest=a.delivery?DND.Economy.baseFor(run,pid):DND.Economy.cargo(run,pid);for(const id of items)DND.Economy.give(dest,id);
+    const dest=a.delivery?DND.Economy.baseFor(run,pid):DND.Economy.cargo(run,bagKey);for(const id of items)DND.Economy.give(dest,id);
     delete carts[pid];return null;
   }
-  function buy(run, kind, i, pid) {
+  function buy(run, kind, i, pid, key) {
     pid = pid || leaderPid(run);
     const p = run.pending; if (!p || p.type !== 'shop') return 'Нет торговца';
     if(kind==='item'||kind==='cons'){
       const key=kind+':'+i,it=kind==='item'?p.items[i]:p.cons[i];if(!it)return 'Неизвестный товар';
       const reserved=Object.values(p.carts||{}).reduce((n,c)=>n+(c[key]||0),0);
       if((kind==='item'?Number(!it.sold):it.left)<=reserved)return 'Нет свободного товара';
-      if(!DND.Economy.fits(run,pid,[it.id]))return DND.Economy.missing(it.id);
+      key=pickKey(run,pid,key,[it.id]);if(!key||!DND.Economy.fits(run,key,[it.id]))return DND.Economy.missing(it.id);
       if(!spend(run,pid,it.price))return 'Не хватает золота';
-      if(kind==='item')it.sold=true;else it.left--;DND.Economy.give(DND.Economy.cargo(run,pid),it.id);return null;
+      if(kind==='item')it.sold=true;else it.left--;DND.Economy.give(DND.Economy.cargo(run,key),it.id);return null;
     }
     if (kind === 'revive') {
       const h = run.party[i]; if (!h || !h.dead) return 'Герой жив';
@@ -5658,10 +5721,11 @@ const HERO_LOOKS = {
     }
     return 'Неизвестно';
   }
-  function sell(run, bagIndex, pid) {
+  function sell(run, bagIndex, pid, key) {
     if (run.pending?.type !== 'shop') return 'Нет торговца';
     pid = pid || leaderPid(run);
-    const bag = bagOf(run, pid), id = bag[bagIndex]; if (!id) return 'Нет предмета';
+    key = key && DND.Economy.canUseBag(run, pid, key) ? key : DND.Economy.heroKeys(run, pid)[0];
+    const bag = bagOf(run, key), id = bag[bagIndex]; if (!id) return 'Нет предмета';
     run.wallet[pid] = goldOf(run, pid) + Math.round(DND.itemPrice(id) / 2); bag.splice(bagIndex, 1); return null;
   }
 
@@ -5737,8 +5801,8 @@ const HERO_LOOKS = {
     }
     const out = ok ? o.ok : o.fail, gains = [];
     if (out.gold) { gainGold(run, out.gold); gains.push((out.gold > 0 ? '+' : '') + out.gold + ' золота (поровну)'); }
-    if (out.item != null) { const id = DND.randomItem(R(run), DND.rollRarity(R(run), boostWeights(REWARD_WEIGHTS[act(run.floor)], out.item)), run.party.map((h) => h.spec)); if(DND.Economy.fits(run,leaderPid(run),[id])){bagOf(run,leaderPid(run)).push(id);gains.push(DND.itemDef(id).name);}else gains.push(DND.Economy.missing(id)); }
-    if (out.stash) for (const k in out.stash) { if(!DND.Economy.fits(run,leaderPid(run),Array(out.stash[k]).fill(k))){gains.push(DND.Economy.missing(k));continue;}const bag=supplyBag(run,leaderPid(run));bag[k]=(bag[k]||0)+out.stash[k]; gains.push(`${DND.CONSUMABLES[k].name} ×${out.stash[k]}`); }
+    if (out.item != null) { const id = DND.randomItem(R(run), DND.rollRarity(R(run), boostWeights(REWARD_WEIGHTS[act(run.floor)], out.item)), run.party.map((h) => h.spec)); DND.Economy.give(DND.Economy.pile(run), id); gains.push(DND.itemDef(id).name + ' (в куче этажа)'); }
+    if (out.stash) for (const k in out.stash) { DND.Economy.give(DND.Economy.pile(run), k, out.stash[k]); gains.push(`${DND.CONSUMABLES[k].name} ×${out.stash[k]} (в куче этажа)`); }
     if (out.hpPct || out.healPct) run.party.forEach((h, i) => { if (h.dead) return; const mx = heroUnit(run, i).maxHp; h.hp = Math.max(1, Math.min(mx, h.hp + Math.round(mx * (out.hpPct || out.healPct)))); });
     if (out.hpPct) gains.push('урон отряду');
     if (out.healPct) gains.push('лечение отряда');
@@ -5754,19 +5818,21 @@ const HERO_LOOKS = {
   function restAction(run, kind) {
     const p = run.pending; if (!p || p.type !== 'rest' || p.done) return null;
     if (kind === 'sleep') { longRest(run); p.done = 'Отряд выспался. Все ОЗ, ячейки и способности восстановлены.'; }
-    else { const g = randInt(run, 25, 50) + 5 * run.level; gainGold(run, g); const c = pick(run, ['potionHealing', 'alchemistFire', 'campSupplies']); if(DND.Economy.fits(run,leaderPid(run),[c]))DND.Economy.give(DND.Economy.cargo(run,leaderPid(run)),c);else return p.done='Нашли золото. Для припасов нет места.';
+    else { const g = randInt(run, 25, 50) + 5 * run.level; gainGold(run, g); const c = pick(run, ['potionHealing', 'alchemistFire', 'campSupplies']); DND.Economy.give(DND.Economy.pile(run),c);
       p.done = `Вылазка удалась: +${g} золота и ${DND.CONSUMABLES[c].name.toLowerCase()}. Но отдохнуть не успели.`; }
     return p.done;
   }
+  // припас ищем у героев игрока: у кого первого найдётся
+  const supplyKey = (run, pid, id) => DND.Economy.heroKeys(run, pid).find((k) => supplyBag(run, k)[id] > 0);
   function useSupplies(run,pid=leaderPid(run)) {
-    if (!(supplyBag(run,pid).campSupplies > 0)) return 'Нет припасов';
-    supplyBag(run,pid).campSupplies--; longRest(run); return null;
+    const k = supplyKey(run, pid, 'campSupplies'); if (!k) return 'Нет припасов';
+    supplyBag(run,k).campSupplies--; longRest(run); return null;
   }
   function useRevivify(run, i,pid=leaderPid(run)) {
     if (DIFFICULTY[run.difficulty].revive === 'none') return 'На «Доблести» воскрешения нет';
-    if (!(supplyBag(run,pid).scrollRevivify > 0)) return 'Нет свитка';
+    const k = supplyKey(run, pid, 'scrollRevivify'); if (!k) return 'Нет свитка';
     const h = run.party[i]; if (!h || !h.dead) return 'Герой жив';
-    supplyBag(run,pid).scrollRevivify--; h.dead = false; h.hp = 1; note(run, `Свиток воскрешения: ${heroUnit(run, i).name} снова в строю.`); return null;
+    supplyBag(run,k).scrollRevivify--; h.dead = false; h.hp = 1; note(run, `Свиток воскрешения: ${heroUnit(run, i).name} снова в строю.`); return null;
   }
 
   /* ---------- выбор двери ---------- */
@@ -5801,14 +5867,14 @@ const HERO_LOOKS = {
     const h = run.party[heroIdx];
     pid = pid || (h && h.owner);
     if (h && h.owner !== pid) return 'Это не ваш герой';
-    const bag = bagOf(run, pid), id = bag[bagIdx];
+    const key = 'h' + heroIdx, bag = bagOf(run, key), id = bag[bagIdx];
     if (!h || !id) return 'Нет предмета';
     if (h.dead) return 'Сначала воскресите героя';
     const err = DND.canEquip(h.spec, id, slot); if (err) return err;
     const d = DND.itemDef(id);
     h.spec.equip = h.spec.equip || {};
     if (d.attune && DND.attunedCount(h.spec.equip, slot) >= DND.ATTUNE_LIMIT) return 'Уже настроено 3 предмета — снимите один';
-    const previousEquip={...h.spec.equip},previousBag=bagOf(run,pid||h.owner).slice();
+    const previousEquip={...h.spec.equip},previousBag=bag.slice();
     const before = heroUnit(run, heroIdx);
     const old = h.spec.equip[slot];
     bag.splice(bagIdx, 1);
@@ -5816,17 +5882,41 @@ const HERO_LOOKS = {
     h.spec.equip[slot] = id;
     // двуручное оружие снимает щит
     if (slot === 'main' && DND.WEAPONS[d.base].twoHanded && h.spec.equip.off) { bag.push(h.spec.equip.off); delete h.spec.equip.off; }
-    if(!DND.Economy.layout(run,pid||h.owner)){h.spec.equip=previousEquip;bagOf(run,pid||h.owner).splice(0,Infinity,...previousBag);return 'Освободите клетки перед сменой снаряжения';}
+    if(!DND.Economy.layout(run,key)){h.spec.equip=previousEquip;bag.splice(0,Infinity,...previousBag);return 'Освободите клетки перед сменой снаряжения';}
     adjustAfterGear(run, heroIdx, before);
     return null;
   }
   function unequip(run, heroIdx, slot, pid) {
     const h = run.party[heroIdx]; if (!h.spec.equip || !h.spec.equip[slot]) return 'Пусто';
     if (pid && h.owner !== pid) return 'Это не ваш герой';
-    const previousEquip={...h.spec.equip},previousBag=bagOf(run,pid||h.owner).slice();
+    const key = 'h' + heroIdx, bag = bagOf(run, key), previousEquip={...h.spec.equip},previousBag=bag.slice();
     const before = heroUnit(run, heroIdx);
-    bagOf(run, h.owner).push(h.spec.equip[slot]); delete h.spec.equip[slot];
-    if(!DND.Economy.layout(run,pid||h.owner)){h.spec.equip=previousEquip;bagOf(run,pid||h.owner).splice(0,Infinity,...previousBag);return 'Освободите клетки перед сменой снаряжения';}
+    bag.push(h.spec.equip[slot]); delete h.spec.equip[slot];
+    if(!DND.Economy.layout(run,key)){h.spec.equip=previousEquip;bag.splice(0,Infinity,...previousBag);return 'В сумке героя нет места';}
+    adjustAfterGear(run, heroIdx, before);
+    return null;
+  }
+  function unequipToPile(run, heroIdx, slot, pid) {
+    const h = run.party[heroIdx]; if (!h) return 'Нет героя'; if (pid && h.owner !== pid) return 'Это не ваш герой';
+    const id = h.spec.equip?.[slot]; if (!id) return 'Пусто';
+    const before = heroUnit(run, heroIdx); delete h.spec.equip[slot]; DND.Economy.give(DND.Economy.pile(run), id); adjustAfterGear(run, heroIdx, before); return null;
+  }
+  // надеть прямо из общей кучи этажа; снятое кладётся в сумку героя (или обратно в кучу, если места нет)
+  function equipFromPile(run, heroIdx, id, slot, pid) {
+    const h = run.party[heroIdx]; if (!h) return 'Нет героя';
+    if (pid && h.owner !== pid) return 'Это не ваш герой';
+    if (h.dead) return 'Сначала воскресите героя';
+    if (run.pending?.type === 'battle') return 'Идёт бой';
+    const E = DND.Economy, heap = E.pile(run); if (!heap.items.includes(id)) return 'Вещи уже нет';
+    const err = DND.canEquip(h.spec, id, slot); if (err) return err;
+    const d = DND.itemDef(id); h.spec.equip = h.spec.equip || {};
+    if (d.attune && DND.attunedCount(h.spec.equip, slot) >= DND.ATTUNE_LIMIT) return 'Уже настроено 3 предмета — снимите один';
+    const before = heroUnit(run, heroIdx), key = 'h' + heroIdx, off = [];
+    E.remove(heap, id);
+    if (h.spec.equip[slot]) off.push(h.spec.equip[slot]);
+    h.spec.equip[slot] = id;
+    if (slot === 'main' && DND.WEAPONS[d.base]?.twoHanded && h.spec.equip.off) { off.push(h.spec.equip.off); delete h.spec.equip.off; }
+    for (const o of off) E.give(E.fits(run, key, [o]) ? E.cargo(run, key) : heap, o);
     adjustAfterGear(run, heroIdx, before);
     return null;
   }
@@ -5840,26 +5930,21 @@ const HERO_LOOKS = {
   // «Надеть лучшее»: раздаёт из сумки то, что заметно лучше надетого
   function autoEquip(run, onlyPid) {
     const score = (id) => (id ? DND.RARITY[DND.itemDef(id).rarity].weight + 1 : 0);
-    for (const pl of run.players) {
-      if (onlyPid && pl.pid !== onlyPid) continue;
-      const bag = bagOf(run, pl.pid);
+    run.party.forEach((h, i) => {
+      if (h.dead || (onlyPid && h.owner !== onlyPid)) return;
+      const bag = bagOf(run, 'h' + i);
       let changed = true, guard = 0;
       while (changed && guard++ < 50) {
         changed = false;
         for (let b = 0; b < bag.length && !changed; b++) {
-          const id = bag[b], d = DND.itemDef(id); if (!d) continue;
-          const slots = d.slot === 'ring' ? ['ring1', 'ring2'] : [d.slot];
-          for (let i = 0; i < run.party.length && !changed; i++) {
-            if (run.party[i].owner !== pl.pid) continue;
-            for (const sl of slots) {
-              const cur = (run.party[i].spec.equip || {})[sl];
-              if (score(id) <= score(cur)) continue;
-              if (!equip(run, i, b, sl, pl.pid)) { changed = true; break; }
-            }
+          const id = bag[b], d = DND.itemDef(id); if (!d?.slot) continue;
+          for (const sl of d.slot === 'ring' ? ['ring1', 'ring2'] : [d.slot]) {
+            if (score(id) <= score((h.spec.equip || {})[sl])) continue;
+            if (!equip(run, i, b, sl, h.owner)) { changed = true; break; }
           }
         }
       }
-    }
+    });
   }
 
   /* ---------- повышение уровня: прибавка ОЗ и новые ячейки ---------- */
@@ -5889,7 +5974,7 @@ const HERO_LOOKS = {
     if (p?.type === 'lift') { if (hpFrac(run) < 0.55) endExpedition(run, 'extract'); else nextFloor(run); return { text: run.over ? 'Отряд эвакуирован.' : 'Отряд идёт к стражу.' }; }
     if (!p) {
       run.party.forEach((h, i) => { if (h.dead) useRevivify(run, i); });
-      if (hpFrac(run) < 0.4 && supplyBag(run,leaderPid(run)).campSupplies > 0) { useSupplies(run); return { text: 'Автопилот: привал на припасах.' }; }
+      if (hpFrac(run) < 0.4 && supplyKey(run,leaderPid(run),'campSupplies')) { useSupplies(run); return { text: 'Автопилот: привал на припасах.' }; }
       autoEquip(run);
       const pref = hpFrac(run) < 0.55 ? ['rest', 'shop', 'event', 'treasure', 'combat', 'elite', 'boss'] : ['treasure', 'elite', 'combat', 'shop', 'event', 'rest', 'boss'];
       let idx = 0, best = 99;
@@ -5899,19 +5984,11 @@ const HERO_LOOKS = {
       return { choice:idx, text: `Автопилот: дверь «${NODES[run.choices[idx].type].name}».` };
     }
     if (p.type === 'reward') {
-      if (p.bodies?.some(b=>DND.hasCargo(b.cargo)) && !p.autoSorted) {
-        p.autoSorted=true;
-        for(const {pid} of run.players){
-          const bag=DND.Economy.cargo(run,pid),available=p.bodies.filter(b=>DND.hasCargo(b.cargo));
-          let kept=[];const originals=DND.Economy.ids(bag),incoming=available.flatMap(b=>DND.Economy.ids(b.cargo));
-          const options=DND.Economy.sortValue([...originals,...incoming]);
-          for(const item of options)if(DND.Economy.place([...kept,item],3,DND.Economy.capacity(run,pid)))kept.push(item);
-          const extras=[...originals];for(const id of kept){const i=extras.indexOf(id);if(i>=0)extras.splice(i,1);}
-          const discard={id:'left-'+pid,name:'Оставлено отрядом',ally:true,cargo:DND.emptyCargo()};
-          for(const id of extras){DND.Economy.remove(bag,id);DND.Economy.give(discard.cargo,id);}
-          collectBodies(run,pid,'all');if(DND.hasCargo(discard.cargo))p.bodies.push(discard);
-        }
-        return {text:'Отряд уложил ценную добычу.'};
+      const heap = run.floorCache?.floor === run.floor ? run.floorCache : null;
+      if (heap && DND.Economy.ids(heap).length && !p.autoSorted) {
+        p.autoSorted = true; const E = DND.Economy;
+        for (const id of E.sortValue(E.ids(heap))) { const k = run.party.map((h, i) => 'h' + i).find((k) => !E.keyHero(run, k).dead && E.fits(run, k, [id])); if (k) { E.remove(heap, id); E.give(E.cargo(run, k), id); } }
+        return { text: 'Отряд разобрал ценную добычу из кучи этажа.' };
       }
       if (p.taken == null && p.options.length) {
         let bi = 0, bw = -1;
@@ -5947,7 +6024,7 @@ const HERO_LOOKS = {
     return { stop: true };
   }
 
-  DND.Tower = { supplyBag, shopCmd,
+  DND.Tower = { supplyBag, shopCmd, pickKey, equipFromPile, unequipToPile,
     DEFAULT_DIFFICULTY, buyAtBase, newBase, baseFor, receiptCargo, sharesOf, cargoOf, moveStock, depart, endExpedition, collectBodies, collectItem,
     autoStep, hpFrac, migrate, leaderPid, playerName, bagOf, goldOf, totalGold, gainGold, transfer,
     FLOORS, BOSS_EVERY, ACT_SCALE, DIFFICULTY, NODES, CHESTS, PITY, ACT_NAME, BOSS_PACKS, bossPack,
@@ -7859,10 +7936,11 @@ function heroCardHTML(i) {
     <small title="Кости хитов для привала: ${h.hitDice}">${h.dead ? 'Пал в бою' : `ОЗ ${h.hp}/${u.maxHp} · Защита ${u.ac}`}</small>${sl ? `<div class="sl">${sl}</div>` : ''}</div></button>`;
 }
 function stashHTML() {
-  const parts = Object.entries(T.supplyBag(RUN,myPid())).filter(([, n]) => n > 0).map(([k, n]) => `<span class="chipi" title="${esc(D.CONSUMABLES[k].desc)}">${propHTML(k, D.CONSUMABLES[k].icon)}${esc(D.CONSUMABLES[k].name)} ×${n}</span>`);
+  const mySup = ECO.ownCargo(RUN, myPid()).supplies;
+  const parts = Object.entries(mySup).filter(([, n]) => n > 0).map(([k, n]) => `<span class="chipi" title="${esc(D.CONSUMABLES[k].desc)}">${propHTML(k, D.CONSUMABLES[k].icon)}${esc(D.CONSUMABLES[k].name)} ×${n}</span>`);
   const btns = [];
-  if (T.supplyBag(RUN,myPid()).campSupplies > 0 && !RUN.pending) btns.push('<button class="btn" id="tSupplies">Привал на припасах</button>');
-  if (T.supplyBag(RUN,myPid()).scrollRevivify > 0 && RUN.party.some((h) => h.dead)) btns.push('<button class="btn" id="tRevive">Свиток воскрешения</button>');
+  if (mySup.campSupplies > 0 && !RUN.pending) btns.push('<button class="btn" id="tSupplies">Привал на припасах</button>');
+  if (mySup.scrollRevivify > 0 && RUN.party.some((h) => h.dead)) btns.push('<button class="btn" id="tRevive">Свиток воскрешения</button>');
   return (parts.length ? parts.join('') : '<span>Припасов нет</span>') + btns.join('');
 }
 function renderTowerCol(){renderFloorScale();}
@@ -7918,7 +7996,9 @@ function stageHTML() {
   }
   if(!p && mpOn() && voters().length>1)note=`<p class="doorGuide">Голосуйте. Решает большинство, при ничьей — ведущий (${esc(T.playerName(RUN,T.leaderPid(RUN)))}).</p>`;
   let html=note+stageInner(p);
-  for(const [cargo,cache] of [[p?.chestLeft,0],[RUN.floorCache?.floor===RUN.floor?RUN.floorCache:null,1]]){
+  const heap=heapOf();
+  if(heap&&RUN.pending?.type!=='battle')html+=`<div class="panel heapPanel"><h3>${icon('chest')} Общая куча этажа · ${ECO.ids(heap).length} ${plural(ECO.ids(heap).length,'вещь','вещи','вещей')}</h3><p class="small">Добыча этажа общая для всего отряда: надень вещь прямо на героя или положи в его сумку. <b>Что не заберёте — пропадёт</b>, когда отряд пойдёт на следующий этаж.</p>${cargoList(heap)}<div class="row2"><button class="go" data-open-heap>Разобрать добычу</button></div></div>`;
+  for(const [cargo,cache] of [[p?.chestLeft,0]]){
     if(cargo && ECO.ids(cargo).length)html+=`<div class="panel"><h3>${cache?'На этаже':'Что оставить в сундуке?'}</h3>${[...new Set(ECO.ids(cargo))].map(id=>`<button class="btn" data-left="${esc(id)}" data-cache="${cache}" ${ECO.fits(RUN,myPid(),[id])?'':'disabled'}>${esc((D.CONSUMABLES[id]||D.itemDef(id)).name)} · ${ECO.fits(RUN,myPid(),[id])?'Взять':ECO.missing(id)}</button>`).join(' ')}</div>`;
   }
   return html;
@@ -7943,8 +8023,8 @@ function stockBox(title, cargo, direction) {
   return `<section class="depotBox"><h4>${title}</h4>${rows || '<p class="small">Пусто</p>'}</section>`;
 }
 function outpostHTML() {
-  const pid = myPid(), bag = { items: T.bagOf(RUN, pid), gold: T.goldOf(RUN, pid), supplies: T.supplyBag ? T.supplyBag(RUN,pid) : RUN.stash }, base = T.baseFor(RUN, pid);
-  return `<div class="panel"><h3>${icon('chest')} Сборы на аванпосте</h3><p>Выбери, что взять в башню. Обычное оружие и доспех своего класса герои получают и так. Что лежит на складе — переживёт вылазку. Что в сумке — пропадёт, если отряд погибнет.</p><div class="depotGrid"><section class="depotBox"><h4>В сумке · кошелёк ${bag.gold} зол.</h4>${cargoList(bag)}</section><section class="depotBox"><h4>На складе · казна ${base.gold} зол.</h4>${cargoList({ ...base, gold: 0 })}</section></div><div class="row2"><button class="btn" id="tInv2">Склад и сумка</button><button class="btn" data-open-shop>Лавка Ключницы</button><button class="go" data-depart>Войти в башню${voteChips('depart', 'go')}</button></div></div>`;
+  const pid = myPid(), bag = ECO.ownCargo(RUN, pid), base = T.baseFor(RUN, pid);
+  return `<div class="panel"><h3>${icon('chest')} Сборы на аванпосте</h3><p>Выбери, что взять в башню. Обычное оружие и доспех своего класса герои получают и так. Что лежит на складе — переживёт вылазку. Что в сумке — пропадёт, если отряд погибнет.</p><div class="depotGrid"><section class="depotBox"><h4>В сумках героев · кошелёк ${bag.gold} зол.</h4>${cargoList(bag)}</section><section class="depotBox"><h4>На складе · казна ${base.gold} зол.</h4>${cargoList({ ...base, gold: 0 })}</section></div><div class="row2"><button class="btn" id="tInv2">Склад и сумка</button><button class="btn" data-open-shop>Лавка Ключницы</button><button class="go" data-depart>Войти в башню${voteChips('depart', 'go')}</button></div></div>`;
 }
 function liftHTML() {
   return `<div class="panel"><h3>${icon('supplies')} Обратный подъёмник</h3><p>Этаж ${RUN.floor} пройден. Внизу ждёт аванпост. Наверху — страж${RUN.floor < 19 ? ', следующий подъёмник после ' + (RUN.floor + 4) + '-го этажа' : ' вершины'}.</p><h4>Груз отряда к эвакуации</h4>${cargoList(T.cargoOf(RUN))}<div class="row2"><button class="go" data-lift="extract">Вернуться на базу${voteChips('lift', 'extract')}</button><button class="btn" data-lift="climb">Идти к стражу${voteChips('lift', 'climb')}</button></div></div>`;
@@ -7983,7 +8063,8 @@ function itemCardHTML(id, extra, opts) {
 function rewardHTML(p) {
   let h = `<div class="panel"><h3>${icon(p.node === 'boss' ? 'crown' : 'swords')} ${p.final ? 'Вершина взята!' : 'Победа!'}</h3>`;
   if (p.gold != null) h += `<p>${icon('coin')} +${p.gold} золота</p>`;
-  if (p.bodies) {
+  if (p.lootGold) h += `<p>${icon('coin')} С тел собрано ${p.lootGold} золота — поделено между игроками.</p>`;
+  if (p.bodies?.some((b) => D.hasCargo(b.cargo))) {
     const available = p.bodies.filter((b) => D.hasCargo(b.cargo));
     h += '<h4>Добыча на поле боя</h4>';
     for (const b of available) {
@@ -8041,12 +8122,12 @@ function shopHTML(p) {
     return itemCardHTML(it.id,`<span class="price">${it.price} зол.</span>${labels} ${mine?`<button class="btn" data-cart="${k}:-1">Убрать ×${mine}</button>`:''}<button class="btn pri" data-cart="${k}:1" ${mine+others>=n?'disabled':''}>${!n?'Продано':mine+others>=n?'Закреплено':'В корзину'}</button>`);
   }).join('')+'</div>';
   const contents=rows.flatMap(({it,k})=>Array(CART[k]||0).fill(it.id)),delivery=rows.reduce((n,{it,k})=>n+Math.ceil(it.price*1.15)*(CART[k]||0),0);
-  const fit=eco.fits(RUN,my,contents),fitBank=eco.fits(RUN,my,contents,{bank:true});
+  const fit=!!T.pickKey(RUN,my,null,contents)&&eco.fits(RUN,T.pickKey(RUN,my,null,contents),contents),fitBank=eco.fits(RUN,my,contents,{bank:true});
   h+=`<div class="cartbar"><b>Корзина · ${cartCount()} шт. · ${total} зол.</b><button class="btn" id="cartClear" ${cartCount()?'':'disabled'}>Очистить</button><button class="btn" id="cartBuy" ${cartCount()&&total<=gold&&fit?'':'disabled'}>${fit?'Купить':eco.missing(contents.at(-1)||'')}</button><button class="btn" id="cartDeliver" ${cartCount()&&delivery<=gold&&fitBank?'':'disabled'}>Доставить на склад · ${delivery} зол. (+15%)</button></div>`;
   const dead = RUN.party.map((hh, i) => (hh.dead ? i : -1)).filter((i) => i >= 0);
   if (dead.length && T.DIFFICULTY[RUN.difficulty].revive !== 'none') h += `<h3 style="font-size:20px;margin-top:14px">Храм</h3><div class="row2">${dead.map((i) => `<button class="btn pri" data-buy="revive:${i}"${T.goldOf(RUN, myPid()) < T.reviveCost(RUN) ? ' disabled' : ''}>Воскресить: ${esc(T.heroUnit(RUN, i).name)} — ${T.reviveCost(RUN)} золота</button>`).join('')}</div>`;
-  const myBag = T.bagOf(RUN, myPid());
-  if (myBag.length) h += `<h3 style="font-size:20px;margin-top:14px">Продать из сумки</h3><div class="shopc">${myBag.map((id, i) => itemCardHTML(id, `<span class="price">${Math.round(D.itemPrice(id) / 2)}</span><button class="btn" data-sell="${i}">Продать</button>`)).join('')}</div>`;
+  const sellRows = ECO.heroKeys(RUN, myPid()).flatMap((k) => T.bagOf(RUN, k).map((id, i) => ({ id, i, k })));
+  if (sellRows.length) h += `<h3 style="font-size:20px;margin-top:14px">Продать из сумок</h3><div class="shopc">${sellRows.map(({ id, i, k }) => itemCardHTML(id, `<span class="price">${Math.round(D.itemPrice(id) / 2)}</span><small>${esc(T.heroUnit(RUN, +k.slice(1)).name)}</small><button class="btn" data-sell="${i}" data-sell-bag="${k}">Продать</button>`)).join('')}</div>`;
   return h + `<div class="row2"><button class="go" id="tNext">Уйти ↑${voteChips('next', 'go')}</button></div></div>`;
 }
 function overHTML() {
@@ -8080,10 +8161,10 @@ $('#mTower').addEventListener('click', (e) => {
   if(t.dataset.cart){const [kind,i,d]=t.dataset.cart.split(':');return act({k:'shopCart',kind,i:+i,delta:+d});}
   if(t.id==='cartClear')return act({k:'shopClear'});
   if(t.id==='cartBuy'||t.id==='cartDeliver')return act({k:'shopPay',delivery:t.id==='cartDeliver'});
-  if (t.dataset.sell != null) return act({ k: 'sell', i: +t.dataset.sell });
+  if (t.dataset.sell != null) return act({ k: 'sell', i: +t.dataset.sell, bag: t.dataset.sellBag });
   if (t.id === 'tNext') return act({ k: 'next' });
   if (t.id === 'tLoot') { invPane = 'side'; openInv(Math.max(0, RUN.party.findIndex((h) => h.owner === myPid()))); invPane = 'side'; return renderInv(); }
-  if (t.id === 'tInv2' || t.id === 'tInvBtn') return openInv(Math.max(0, RUN.party.findIndex((h) => h.owner === myPid())));
+  if (t.id === 'tInv2' || t.id === 'tInvBtn' || t.hasAttribute('data-open-heap')) return openInv(Math.max(0, RUN.party.findIndex((h) => h.owner === myPid())));
   if (t.id === 'tJournalBtn') { $('#jList').innerHTML = RUN.journal.slice().reverse().map((j) => `<p><i>Этаж ${j.floor}:</i> ${esc(j.text)}</p>`).join(''); return openModal('mJournal'); }
   if (t.id === 'tHome') { if (!isGuest()) saveRun(); if(RUN.over && RUN.mp && NET.role) return returnToRoom(); if (RUN.over) { if (NET.role) NET.leave(); LOBBY = null; RUN = null; } return renderHome(); }
   if (t.id === 'tSupplies') return act({ k: 'supplies' });
@@ -8159,7 +8240,7 @@ function doAct(a, pid) {
   const statBefore={floor:RUN.floor,doors:(RUN.choices||[]).map(d=>d.type),hp:RUN.party.map(h=>h.hp),item:a.k==='take'?p?.options?.[a.i]?.id:a.k==='buy'?(a.kind==='item'?p?.items:p?.cons)?.[a.i]?.id:(a.kind==='item'?p?.items:p?.cons)?.[a.i]?.id,cart:a.k==='shopPay'?Object.entries(p?.carts?.[pid]||{}).flatMap(([key,n])=>{const [ty,ix]=key.split(':');return Array(n).fill((ty==='item'?p.items:p.cons)[ix]?.id)}):null};
   switch (a.k) {
     case 'baseBuy': err = p?.type === 'outpost' ? T.buyAtBase(T.baseFor(RUN,pid), a.id) : 'Лавка доступна на аванпосте'; break;
-    case 'stock': err = T.moveStock(RUN, pid, a.direction, a.kind, a.id, a.amount); break;
+    case 'stock': err = T.moveStock(RUN, pid, a.direction, a.kind, a.id, a.amount, a.bag); break;
     case 'depart': err = T.depart(RUN); break;
     case 'collect': err = T.collectBodies(RUN, pid, a.id); break;
     case 'collectItem': err = T.collectItem(RUN, pid, a.body, a.id); break;
@@ -8180,28 +8261,31 @@ function doAct(a, pid) {
     }
     case 'rest': err = lead(); if (!err) T.restAction(RUN, a.what); break;
     case 'ev': err = lead(); if (!err) T.resolveEvent(RUN, a.i); break;
-    case 'buy': err = T.buy(RUN, a.kind, a.i, pid); break;
+    case 'buy': err = T.buy(RUN, a.kind, a.i, pid, a.bag); break;
     case 'buyMany': { // корзина: покупаем по очереди, при первой ошибке останавливаемся
       let n = 0;
-      for (const it of (a.list || []).slice(0, 40)) { const e2 = T.buy(RUN, it.kind, it.i, pid); if (e2) { err = n ? `Куплено ${n}, дальше: ${e2}` : e2; break; } n++; }
+      for (const it of (a.list || []).slice(0, 40)) { const e2 = T.buy(RUN, it.kind, it.i, pid, a.bag); if (e2) { err = n ? `Куплено ${n}, дальше: ${e2}` : e2; break; } n++; }
       if (n) { saveRun(); broadcastRun(); }
       break;
     }
     case 'shopClear':case 'shopPay':case 'shopCart':err=T.shopCmd(RUN,pid,a);break;
     case 'market':err=p?.type==='outpost'?D.Economy.market(D.Economy.baseFor(RUN,pid),a):'Лавка далеко';break;
-    case 'grid':err=D.Economy.reposition(RUN,pid,a);break;
+    case 'grid':if(!a.bank&&!D.Economy.canUseBag(RUN,pid,a.bag)){err='Это не ваш герой';break;}err=D.Economy.reposition(RUN,a.bank?pid:a.bag,a);break;
     case 'leaveItem':{
       if(p?.type==='battle'){err='Идёт бой';break;}
-      if(p?.type==='outpost'){err=T.moveStock(RUN,pid,'store',D.CONSUMABLES[a.id]?'supply':'item',a.id,1);break;}
-      const bag=D.Economy.cargo(RUN,pid);if(!D.Economy.remove(bag,a.id)){err='Предмета уже нет';break;}
-      const cache=(RUN.floorCache||={floor:RUN.floor,...D.emptyCargo()});D.Economy.give(cache,a.id);break;}
+      if(p?.type==='outpost'){err=T.moveStock(RUN,pid,'store',D.CONSUMABLES[a.id]?'supply':'item',a.id,1,a.bag);break;}
+      const lk=D.Economy.canUseBag(RUN,pid,a.bag)?a.bag:D.Economy.heroKeys(RUN,pid).find(k=>D.Economy.ids(D.Economy.cargo(RUN,k)).includes(a.id));
+      const bag=lk&&D.Economy.cargo(RUN,lk);if(!bag||!D.Economy.remove(bag,a.id)){err='Предмета уже нет';break;}
+      D.Economy.give(D.Economy.pile(RUN),a.id);break;}
     case 'chestLeft':{const c=a.cache?RUN.floorCache:p?.chestLeft;if(!c || a.cache&&c.floor!==RUN.floor || !D.Economy.ids(c).includes(a.id)){err='Предмета нет';break;}
-      if(!D.Economy.fits(RUN,pid,[a.id])){err=D.Economy.missing(a.id);break;}D.Economy.remove(c,a.id);D.Economy.give(D.Economy.cargo(RUN,pid),a.id);break;}
-    case 'sell': err = T.sell(RUN, a.i, pid); break;
+      const tk=T.pickKey(RUN,pid,a.bag,[a.id]);if(!tk||!D.Economy.fits(RUN,tk,[a.id])){err=D.Economy.missing(a.id);break;}D.Economy.remove(c,a.id);D.Economy.give(D.Economy.cargo(RUN,tk),a.id);break;}
+    case 'equipPile': if(p?.type==='battle'){err='Идёт бой';break;} err = T.equipFromPile(RUN, a.hero, a.id, a.slot, pid); break;
+    case 'unequipPile': err = p?.type==='battle'||p?.type==='outpost' ? 'Здесь нет кучи этажа' : T.unequipToPile(RUN, a.hero, a.slot, pid); break;
+    case 'sell': err = T.sell(RUN, a.i, pid, a.bag); break;
     case 'equip': err = T.equip(RUN, a.hero, a.bag, a.slot, pid); break;
     case 'unequip': err = T.unequip(RUN, a.hero, a.slot, pid); break;
     case 'autoEquip': T.autoEquip(RUN, pid); break;
-    case 'give': err = T.transfer(RUN, pid, a.bag, a.to); break;
+    case 'give': err = T.transfer(RUN, pid, a.from, a.bag, a.to, a.id); break;
     case 'supplies': err = lead() || T.useSupplies(RUN,pid); if (!err) mpToast('Привал на припасах: силы восстановлены'); break;
     case 'revivify': err = lead() || T.useRevivify(RUN,a.hero,pid); break;
     case 'next': {
@@ -8481,21 +8565,24 @@ let invPane = 'bag'; // вкладка на телефоне
 const invDef = (id) => D.itemDef(id) || (D.CONSUMABLES[id] ? { rarity: 'common', ...D.CONSUMABLES[id] } : { name: id, rarity: 'common' });
 const plural = (n, one, few, many) => { const a = n % 10, b = n % 100; return a === 1 && b !== 11 ? one : a >= 2 && a <= 4 && (b < 12 || b > 14) ? few : many; };
 const invTouch = () => matchMedia('(pointer:coarse)').matches;
+// сумка героя, открытого в окне «Вещи»
+const invKey = () => 'h' + invHero;
+const heapOf = () => (RUN?.floorCache?.floor === RUN?.floor && ECO.ids(RUN.floorCache).length ? RUN.floorCache : null);
 function invContext() {
   if (invRO || !RUN || RUN.over) return null;
   const p = RUN.pending;
   if (p?.type === 'outpost') return 'bank';
   if (p?.type === 'reward' && p.bodies?.some((b) => D.hasCargo(b.cargo))) return 'loot';
+  if (heapOf() || (p?.chestLeft && ECO.ids(p.chestLeft).length)) return 'floor';
   if (p?.type === 'shop') return 'shop';
-  if ((p?.chestLeft && ECO.ids(p.chestLeft).length) || (RUN.floorCache?.floor === RUN.floor && ECO.ids(RUN.floorCache).length)) return 'floor';
   return null;
 }
-const INV_SIDE = { bank: 'Склад аванпоста', loot: 'Добыча с тел', shop: 'Торговец', floor: 'Осталось на этаже' };
+const INV_SIDE = { bank: 'Склад аванпоста', loot: 'Добыча с тел', shop: 'Торговец', floor: 'Общая куча этажа' };
 function openInv(i, ro) { invHero = i; invRO = !!ro; invSel = null; invPane = 'bag'; $('#mInv').classList.toggle('peek', invRO); renderInv(); openModal('mInv'); if (!invRO) uiHint('bag'); }
 function invBag() {
-  const pid = myPid();
-  if (invRO && S?.packs?.[pid]) return { cargo: S.packs[pid], limit: S.packLimits?.[pid] || ECO.capacity(RUN, pid), gold: S.packs[pid].gold || 0 };
-  return { cargo: ECO.cargo(RUN, pid), limit: ECO.capacity(RUN, pid), gold: T.goldOf(RUN, pid) };
+  const pid = myPid(), key = invKey();
+  if (invRO && S?.packs?.[key]) return { cargo: S.packs[key], limit: S.packLimits?.[key] || ECO.capacity(RUN, key), gold: T.goldOf(RUN, pid) + (S.packs[key].gold || 0) };
+  return { cargo: ECO.cargo(RUN, key), limit: ECO.capacity(RUN, key), gold: T.goldOf(RUN, pid) };
 }
 // сетка вещей: и в сумке, и на складе. Клетки — места, поверх — вещи с картинкой и названием
 function gridHTML(list, columns, limit, stored, bank, editable, opt = {}) {
@@ -8546,7 +8633,7 @@ function invCompare(id, i, slot) {
 function invEquipSlot(h, id) { const d = D.itemDef(id); if (!d?.slot) return null; const eq = h.spec.equip || {}; return d.slot === 'ring' ? (['ring1', 'ring2'].find((s) => !eq[s]) || 'ring1') : d.slot; }
 function invInfoHTML() {
   if (!invSel) return `<p class="small invEmpty">${invRO ? 'Идёт бой: вещи можно только посмотреть. Зелья пьют кнопками на панели умений.' : invTouch() ? 'Коснись вещи — здесь появится, что это и что с ней сделать. Потом коснись места: клетки сумки, ячейки героя или склада. Двойное касание — быстро: со склада в сумку, из сумки на склад или на героя.' : 'Нажми на вещь — здесь появится, что это и что с ней сделать. Вещи можно перетаскивать мышкой: в сумке, на героя, на склад и обратно. Двойной щелчок — быстро переложить: склад ⇄ сумка, сумка → герой.'}</p>`;
-  const id = invSel.id, d = invDef(id), pid = myPid(), h = RUN.party[invHero], ctxK = invContext();
+  const id = invSel.id, d = invDef(id), pid = myPid(), h = RUN.party[invHero], ctxK = invContext(), key = invKey(), mineHero = h && h.owner === pid && !h.dead, heroName = esc(T.heroUnit(RUN, invHero).name);
   const where = d.slot ? (d.slot === 'ring' ? 'Кольцо' : D.SLOTS[d.slot]) : D.CONSUMABLES[id] ? 'Расходник' : 'Вещь';
   const btn = (op, label, cls = 'btn', off = '') => `<button class="${cls}" data-inv="${op}" ${off ? 'disabled title="' + esc(off) + '"' : ''}>${label}</button>`;
   const acts = []; let note = '';
@@ -8558,18 +8645,21 @@ function invInfoHTML() {
         if (err) note = `<span class="bad">${esc(err)}</span>`; else { acts.push(btn('equip', `Надеть на: ${esc(T.heroUnit(RUN, invHero).name)}`, 'go')); note = invCompare(id, invHero, slot); }
       }
       if (ctxK === 'bank') acts.push(btn('store', 'На склад', 'btn', ECO.fits(RUN, pid, [id], { bank: true }) ? '' : 'На складе нет места'));
-      if (ctxK === 'shop' && !D.CONSUMABLES[id]) acts.push(btn('sell', `Продать за ${Math.round(D.itemPrice(id) / 2)} зол.`));
-      if (ctxK !== 'bank' && RUN.pending?.type !== 'battle') acts.push(btn('leave', 'Оставить на этаже'));
-      if (!D.CONSUMABLES[id]) for (const pl of (RUN.players || []).filter((x) => x.pid !== pid)) acts.push(`<button class="btn" data-inv="give" data-to="${esc(pl.pid)}">Отдать: ${esc(pl.name)}</button>`);
+      if (RUN.pending?.type === 'shop' && !D.CONSUMABLES[id]) acts.push(btn('sell', `Продать за ${Math.round(D.itemPrice(id) / 2)} зол.`));
+      if (ctxK !== 'bank' && RUN.pending?.type !== 'battle') acts.push(btn('leave', 'В общую кучу этажа'));
+      for (const [i2, hh] of RUN.party.entries()) if (i2 !== invHero && !hh.dead) { const ok2 = ECO.fits(RUN, 'h' + i2, [id]); acts.push(`<button class="btn" data-inv="give" data-to="h${i2}" ${ok2 ? '' : 'disabled title="' + esc(ECO.missing(id)) + '"'}>→ ${esc(T.heroUnit(RUN, i2).name)}</button>`); }
       if (ECO.size(id)[0] !== ECO.size(id)[1]) acts.push(btn('rot', 'Повернуть'));
     } else if (invSel.src === 'bank') {
-      const ok = ECO.fits(RUN, pid, [id]); acts.push(btn('take', 'Взять в сумку', 'go', ok ? '' : ECO.missing(id)));
+      const ok = mineHero && ECO.fits(RUN, key, [id]); acts.push(btn('take', `В сумку: ${heroName}`, 'go', !mineHero ? 'Это не ваш герой' : ok ? '' : ECO.missing(id)));
       if (ECO.size(id)[0] !== ECO.size(id)[1]) acts.push(btn('rot', 'Повернуть'));
     } else if (invSel.src === 'loot' || invSel.src === 'floor') {
-      const ok = ECO.fits(RUN, pid, [id]); acts.push(btn(invSel.src, 'Взять в сумку', 'go', ok ? '' : ECO.missing(id)));
-      const slot = h && invEquipSlot(h, id); if (slot && h.owner === pid && !D.canEquip(h.spec, id, slot)) note = invCompare(id, invHero, slot);
+      const slot = h && invEquipSlot(h, id), canWear = slot && mineHero && invSel.body !== '0' && !D.canEquip(h.spec, id, slot);
+      if (canWear) { const err = d.attune && D.attunedCount(h.spec.equip || {}, slot) >= D.ATTUNE_LIMIT ? 'Уже надето 3 вещи с настройкой — снимите одну' : ''; acts.push(btn('wearPile', `Надеть на: ${heroName}`, 'go', err)); note = invCompare(id, invHero, slot); }
+      const ok = mineHero && ECO.fits(RUN, key, [id]); acts.push(btn(invSel.src, `В сумку: ${heroName}`, canWear ? 'btn' : 'go', !mineHero ? 'Это не ваш герой' : ok ? '' : ECO.missing(id)));
+      if (slot && mineHero && D.canEquip(h.spec, id, slot)) note = `<span class="bad">${esc(D.canEquip(h.spec, id, slot))}</span>`;
     } else if (invSel.src === 'slot') {
       if (h.owner === pid) acts.push(btn('unequip', 'Снять в сумку', 'go'));
+      if (h.owner === pid && RUN.pending?.type !== 'battle' && RUN.pending?.type !== 'outpost') acts.push(btn('unequipPile', 'Снять в общую кучу'));
     }
   }
   return `<div class="invCard" style="--rc:${rc(d.rarity || 'common')}"><span class="ib">${cargoArt(D.CONSUMABLES[id] ? 'supply' : 'item', id)}</span><div><b>${esc(d.name)}</b><small>${D.RARITY[d.rarity || 'common'].name} · ${where} · ${ECO.size(id).join('×')} ${plural(ECO.size(id)[0] * ECO.size(id)[1], 'клетка', 'клетки', 'клеток')}${d.attune ? ' · <span class="att">с настройкой</span>' : ''}</small><p>${esc(d.desc || '')}</p>${note ? `<p class="cmp">${note}</p>` : ''}</div></div><div class="invActs">${acts.join('')}</div>`;
@@ -8591,14 +8681,15 @@ function invSideHTML(k) {
     const out = [];
     const p = RUN.pending;
     if (p?.chestLeft && ECO.ids(p.chestLeft).length) out.push(`<div class="lootBody"><b>В сундуке</b><div class="lootItems">${ECO.ids(p.chestLeft).map((id) => invLootCard('floor', id, '0')).join('')}</div></div>`);
-    if (RUN.floorCache?.floor === RUN.floor && ECO.ids(RUN.floorCache).length) out.push(`<div class="lootBody"><b>На полу</b><div class="lootItems">${ECO.ids(RUN.floorCache).map((id) => invLootCard('floor', id, '1')).join('')}</div></div>`);
-    return out.join('') + '<p class="small">Что останется здесь, пропадёт при уходе с этажа.</p>';
+    const heap = heapOf();
+    if (heap) out.push(`<div class="lootBody heapBody"><div class="lootItems">${ECO.ids(heap).map((id) => invLootCard('floor', id, '1')).join('')}</div></div>`);
+    return `<p class="small heapNote">Добыча этажа — общая для всего отряда. Выбери вещь: её можно сразу <b>надеть</b> или <b>положить в сумку</b> героя. <b>Что не заберёте — пропадёт</b>, когда отряд пойдёт на следующий этаж.</p>` + out.join('');
   }
   if (k === 'shop') return '<p>Торговец берёт вещи за полцены. Выбери вещь в сумке и нажми «Продать».</p><p class="small">Купить — на экране торговца, после закрытия этого окна.</p>';
   return '';
 }
 function invLootCard(src, id, body) {
-  const d = invDef(id), ok = ECO.fits(RUN, myPid(), [id]), chosen = invSel && invSel.src === src && invSel.id === id && invSel.body === body;
+  const d = invDef(id), ok = ECO.fits(RUN, invKey(), [id]), chosen = invSel && invSel.src === src && invSel.id === id && invSel.body === body;
   return `<button class="lootPiece${chosen ? ' chosen' : ''}" draggable="true" data-inv-src="${src}" data-body="${esc(body)}" data-gid="${esc(id)}" style="--edge:${D.RARITY[d.rarity || 'common'].color}" title="${esc(d.name)} · ${ECO.size(id).join('×')}">${cargoArt(D.CONSUMABLES[id] ? 'supply' : 'item', id)}<span>${esc(d.name)}</span><em class="${ok ? 'ok' : 'bad'}">${ok ? 'влезет' : 'нет места'}</em></button>`;
 }
 function renderInv() {
@@ -8614,12 +8705,12 @@ function renderInv() {
   $('#iHero').innerHTML = `<div class="invHeroTop">${heroFigure(u)}<div class="badges"><span class="badge">ОЗ <b>${hp}</b></span><span class="badge">Защита <b>${u.ac}</b></span><span class="badge">Скорость <b>${u.speed}</b></span>${u.spellDC ? `<span class="badge">СЛ <b>${u.spellDC}</b></span>` : ''}</div></div><p class="statLine">${Object.entries(u.stats).map(([kk, v]) => `${D.STAT_SHORT[kk]} ${v}`).join(' · ')}</p>${h.owner !== pid ? `<p class="small">Этого героя снаряжает ${esc(T.playerName(RUN, h.owner))}.</p>` : ''}`;
   $('#iDoll').innerHTML = invDollHTML(h, u, eq, fighter);
   $('#iAtt').textContent = invRO ? '' : `Вещей с настройкой надето: ${D.attunedCount(eq)} из ${D.ATTUNE_LIMIT}. Это особые магические вещи — больше трёх одновременно носить нельзя.`;
-  $('#iBagT').textContent = mpOn() ? 'Ваша сумка' : 'Сумка';
-  let bagHtml = gridHTML(ECO.ids(bag.cargo), 3, bag.limit, RUN.layouts?.[pid], false, !invRO, { inv: true });
+  $('#iBagT').textContent = `Сумка: ${u.name}` + (h.owner !== pid ? ` (${T.playerName(RUN, h.owner)})` : '');
+  let bagHtml = gridHTML(ECO.ids(bag.cargo), 3, bag.limit, RUN.layouts?.[invKey()], false, !invRO && h.owner === pid && !h.dead, { inv: true });
   if (invRO) {
-    const carried = S.units.filter((m) => m.team === 'A' && !m.dead && RUN.party[m.partyIndex]?.owner === pid && m.carried).flatMap((m) => ECO.ids(m.carried));
+    const carried = S.units.filter((m) => m.team === 'A' && !m.dead && m.partyIndex === invHero && m.carried).flatMap((m) => ECO.ids(m.carried));
     if (carried.length) bagHtml += `<p class="small">Подобрано в этом бою: ${carried.map((x) => esc(invDef(x).name)).join(', ')}. Уложится в сумку после победы.</p>`;
-    const c = curU(), targets = humanTurn() && c?.bagOwner === pid ? S.units.filter((t) => !t.dead && t.team === c.team && t.bagOwner && t.bagOwner !== pid && E.cheb(t, c) <= 1) : [];
+    const c = curU(), targets = humanTurn() && c?.bagOwner === invKey() ? S.units.filter((t) => !t.dead && t.team === c.team && t.bagOwner && t.bagOwner !== c.bagOwner && E.cheb(t, c) <= 1) : [];
     if (targets.length) bagHtml += `<details><summary>Передать вещь соседу</summary>${[...new Set(ECO.ids(bag.cargo))].map((id) => targets.map((t) => `<button class="btn" data-battle-give="${esc(t.id)}" data-item="${esc(id)}" ${c.bonus > 0 ? '' : 'disabled'}>${esc(invDef(id).name)} → ${esc(t.name)}</button>`).join('')).join('')}</details>`;
   }
   $('#iBag').innerHTML = bagHtml;
@@ -8634,38 +8725,39 @@ function renderInv() {
 // ---------- действия с вещами ----------
 function invAct(a) { if (isGuest()) { act(a); return true; } const r = doAct(a, myPid()); if (r && r.err) { toast(r.err); return false; } return true; }
 const invNextKey = (list, id) => id + '#' + (list.filter((x) => x === id).length + 1);
-function invPlace(bank, key, cell, r) { if (cell && cell.x != null) invAct({ k: 'grid', key, x: cell.x, y: cell.y, r: !!r, bank }); }
+function invPlace(bank, key, cell, r) { if (cell && cell.x != null) invAct({ k: 'grid', key, x: cell.x, y: cell.y, r: !!r, bank, bag: invKey() }); }
 // перенести выбранную вещь: to = {area:'bag'|'bank', x, y} или {slot}
 function invMove(to) {
   const s = invSel; if (!s || invRO) return;
-  const pid = myPid(), bagIds = () => ECO.ids(ECO.cargo(RUN, pid)), bankIds = () => ECO.ids(ECO.baseFor(RUN, pid));
+  const pid = myPid(), bk = invKey(), bagIds = () => ECO.ids(ECO.cargo(RUN, bk)), bankIds = () => ECO.ids(ECO.baseFor(RUN, pid));
   const kind = D.CONSUMABLES[s.id] ? 'supply' : 'item';
   invSel = null;
   if (to.slot) {
     if (s.src === 'slot') { renderInv(); return; }
+    if (s.src === 'floor' && s.body === '1') { invAct({ k: 'equipPile', hero: invHero, id: s.id, slot: to.slot }); return renderInv(); } // прямо из кучи этажа
     if (s.src !== 'bag') { // со склада или с тела — сначала в сумку, потом на героя
       if (!invTake(s, null)) return renderInv();
     }
-    const i = (RUN.bags[pid] || []).indexOf(s.id); if (i < 0) return renderInv();
+    const i = (RUN.bags[bk] || []).indexOf(s.id); if (i < 0) return renderInv();
     invAct({ k: 'equip', hero: invHero, bag: i, slot: to.slot }); return renderInv();
   }
   if (to.area === 'bag') {
-    if (s.src === 'bag') { if (to.x != null) invAct({ k: 'grid', key: s.key, x: to.x, y: to.y, r: s.r, bank: false }); }
+    if (s.src === 'bag') { if (to.x != null) invAct({ k: 'grid', key: s.key, x: to.x, y: to.y, r: s.r, bank: false, bag: bk }); }
     else if (s.src === 'slot') { const key = invNextKey(bagIds(), s.id); if (invAct({ k: 'unequip', hero: invHero, slot: s.slot })) invPlace(false, key, to, false); }
     else invTake(s, to);
   } else if (to.area === 'bank') {
     if (s.src === 'bank') { if (to.x != null) invAct({ k: 'grid', key: s.key, x: to.x, y: to.y, r: s.r, bank: true }); }
-    else if (s.src === 'bag') { const key = invNextKey(bankIds(), s.id); if (invAct({ k: 'stock', direction: 'store', kind, id: s.id, amount: 1 })) invPlace(true, key, to, false); }
-    else if (s.src === 'slot') { if (invAct({ k: 'unequip', hero: invHero, slot: s.slot })) { const key = invNextKey(bankIds(), s.id); if (invAct({ k: 'stock', direction: 'store', kind: 'item', id: s.id, amount: 1 })) invPlace(true, key, to, false); } }
+    else if (s.src === 'bag') { const key = invNextKey(bankIds(), s.id); if (invAct({ k: 'stock', direction: 'store', kind, id: s.id, amount: 1, bag: bk })) invPlace(true, key, to, false); }
+    else if (s.src === 'slot') { if (invAct({ k: 'unequip', hero: invHero, slot: s.slot })) { const key = invNextKey(bankIds(), s.id); if (invAct({ k: 'stock', direction: 'store', kind: 'item', id: s.id, amount: 1, bag: bk })) invPlace(true, key, to, false); } }
   }
   renderInv();
 }
 // взять в сумку со склада, с тела или с пола (cell — куда положить, если указано)
 function invTake(s, cell) {
-  const pid = myPid(), key = invNextKey(ECO.ids(ECO.cargo(RUN, pid)), s.id), kind = D.CONSUMABLES[s.id] ? 'supply' : 'item';
-  const ok = s.src === 'bank' ? invAct({ k: 'stock', direction: 'take', kind, id: s.id, amount: 1 })
-    : s.src === 'loot' ? invAct({ k: 'collectItem', body: s.body, id: s.id })
-    : s.src === 'floor' ? invAct({ k: 'chestLeft', id: s.id, cache: s.body === '1' }) : false;
+  const bk = invKey(), key = invNextKey(ECO.ids(ECO.cargo(RUN, bk)), s.id), kind = D.CONSUMABLES[s.id] ? 'supply' : 'item';
+  const ok = s.src === 'bank' ? invAct({ k: 'stock', direction: 'take', kind, id: s.id, amount: 1, bag: bk })
+    : s.src === 'loot' ? invAct({ k: 'collectItem', body: s.body, id: s.id, bag: bk })
+    : s.src === 'floor' ? invAct({ k: 'chestLeft', id: s.id, cache: s.body === '1', bag: bk }) : false;
   if (ok) invPlace(false, key, cell, false);
   return ok;
 }
@@ -8676,11 +8768,14 @@ function invOp(op, b) {
   if (op === 'unequip') return invMove({ area: 'bag' });
   if (op === 'store') return invMove({ area: 'bank' });
   if (op === 'take' || op === 'loot' || op === 'floor') { invSel = null; invTake(s, null); return renderInv(); }
-  if (op === 'rot') { s.r = !s.r; invAct({ k: 'grid', key: s.key, x: s.x, y: s.y, r: s.r, bank: s.src === 'bank' }); return renderInv(); }
+  if (op === 'wearPile') { invSel = null; invAct({ k: 'equipPile', hero: invHero, id: s.id, slot: invEquipSlot(h, s.id) }); return renderInv(); }
+  if (op === 'unequipPile') { invSel = null; invAct({ k: 'unequipPile', hero: invHero, slot: s.slot }); return renderInv(); }
+  if (op === 'rot') { s.r = !s.r; invAct({ k: 'grid', key: s.key, x: s.x, y: s.y, r: s.r, bank: s.src === 'bank', bag: invKey() }); return renderInv(); }
   invSel = null;
-  if (op === 'sell') invAct({ k: 'sell', i: (RUN.bags[pid] || []).indexOf(s.id) });
-  if (op === 'leave') invAct({ k: 'leaveItem', id: s.id });
-  if (op === 'give') invAct({ k: 'give', bag: (RUN.bags[pid] || []).indexOf(s.id), to: b.dataset.to });
+  const bk = invKey();
+  if (op === 'sell') invAct({ k: 'sell', i: (RUN.bags[bk] || []).indexOf(s.id), bag: bk });
+  if (op === 'leave') invAct({ k: 'leaveItem', id: s.id, bag: bk });
+  if (op === 'give') invAct({ k: 'give', from: bk, bag: (RUN.bags[bk] || []).indexOf(s.id), to: b.dataset.to, id: s.id });
   renderInv();
 }
 function invSelectFrom(el) {
@@ -9566,7 +9661,7 @@ function uiDecorateStage() {
     if(line.dataset.color){line.closest('.door').dataset.voted='';line.closest('.door').style.setProperty('--vote-color',line.dataset.color);}
   }
   const pt=RUN?.pending?.type;
-  if(pt==='outpost')uiHint('outpost');if(pt==='reward'&&RUN.pending.bodies?.length)uiHint('reward');if(pt==='rest')uiHint('rest');if(pt==='event')uiHint('event');
+  if(pt==='outpost')uiHint('outpost');if(pt==='reward'&&heapOf())uiHint('reward');if(pt==='rest')uiHint('rest');if(pt==='event')uiHint('event');
   if(!RUN?.pending&&RUN?.choices?.length)uiHint('doors');
   if(RUN?.pending?.type==='lift')uiHint('lift');if(RUN?.pending?.type==='shop')uiHint('shop');
   if(RUN?.pending?.type==='treasure')uiHint('chest');if(RUN?.levelUpNote)uiHint('level');
@@ -9580,8 +9675,8 @@ const HINTS={
  area:'Это заклинание бьёт по всей подсвеченной зоне — и по врагам, и по своим. Перед подтверждением проверь, кто в огне.',
  opportunity:'Осторожно: путь уводит от врага, стоящего рядом. Он ударит вдогонку. Умение «Отход» позволяет уйти без удара.',
  fall:'Герой упал без сознания. В его ход кубик решает судьбу: три неудачи — и он погибнет. Вылечи его или дай зелье.',
- loot:'Монетка на клетке — добыча с тела. Подойди вплотную и обыщи (это главное действие) или собери всё после победы.',
- reward:'Бой выигран. Забери добычу с тел — но место в сумке ограничено. То, что не влезло, можно оставить.',
+ loot:'Монетка на клетке — добыча с тела. Подойди вплотную и обыщи (это главное действие) — или после победы всё окажется в общей куче этажа.',
+ reward:'Бой выигран. Вся добыча — в общей куче этажа: надень вещь на героя или положи в его сумку. Что не заберёте, пропадёт на следующем этаже.',
  outpost:'Сборы перед вылазкой. Бери со склада только то, что пригодится: если отряд погибнет, взятое с собой пропадёт.',
  doors:'Выбери дверь. Значок показывает, что за ней: бой, элита, сундук, привал, лавка или событие.',
  elite:'У двери элиты враги сильнее, зато награда богаче.',
