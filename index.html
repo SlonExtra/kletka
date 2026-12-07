@@ -3102,7 +3102,7 @@ const HERO_LOOKS = {
       return;
     }
     if(type==='lightning'&&!conducted)chainLightning(s,src,tgt,amount,ev);
-    if(tgt.bearHP>0){const absorbed=Math.min(amount,tgt.bearHP);tgt.bearHP-=absorbed;amount-=absorbed;if(!tgt.bearHP){delete tgt.abil.bearBite;tgt.order=tgt.order.filter(id=>id!=='bearBite');log(ev,`${tgt.name}: звериный облик спадает — снова в своём теле.`,'bad');}if(!amount){ev.push({t:'float',unit:tgt.id,text:'Звериный облик −'+absorbed,color:'info'});return;}}
+    if(tgt.bearHP>0){const absorbed=Math.min(amount,tgt.bearHP);tgt.bearHP-=absorbed;amount-=absorbed;log(ev,`🐻 ${tgt.name}: медвежья шкура принимает ${absorbed} урона${tgt.bearHP?` (временных ОЗ осталось ${tgt.bearHP})`:''}${amount?`, остальные ${amount} — по самому друиду`:''}.`,'info');if(!tgt.bearHP){delete tgt.abil.bearBite;tgt.order=tgt.order.filter(id=>id!=='bearBite');log(ev,`${tgt.name}: звериный облик спадает — снова в своём теле.`,'bad');}if(!amount){ev.push({t:'float',unit:tgt.id,text:'Звериный облик −'+absorbed,color:'info'});return;}}
     if(src && hostile(src,tgt) && amount>0)tgt.lastAttacker=src.id;
     tgt.hp -= amount;
     if (tgt.traits.regeneration && (type === 'fire' || type === 'acid')) tgt.regenBlocked = true;
@@ -3198,12 +3198,13 @@ const HERO_LOOKS = {
     if (opts && opts.reaction && tgt.traits.oaDis) dis.push('Сапоги скорости');
     const source = ab.ranged && !ab.ignoresCover ? coverSource(s, att, tgt) : null;
     const cover = (source ? 2 : 0) + (ab.ranged && tgt.traits.arrowCatch ? 2 : 0) + (tgt.cls==='druid'&&terrainAt(s,tgt.x,tgt.y)?.id==='bush'?2:0);
+    const coverWhy = [source ? String(source.name || 'укрытие').toLowerCase() : '', ab.ranged && tgt.traits.arrowCatch ? 'щит-ловец' : '', tgt.cls==='druid'&&terrainAt(s,tgt.x,tgt.y)?.id==='bush' ? 'друид в кустах' : ''].filter(Boolean).join(', ');
     const guardDog=att.pet==='dog' && s.units.some(o=>o!==att && o.team===att.team && conscious(o) && cheb(o,tgt)<=1) ? 1 : 0;
     if(hasEffect(att,'petPeck'))dis.push('ворон сбивает прицел');
     const autoCrit = (tgt.downed || hasEffect(tgt, 'paralyzed')) && cheb(att, tgt) <= 1 && !ab.ranged;
     const de = ab.ranged ? elevAt(s, att) - elevAt(s, tgt) : 0;
     const hg = de > 0 ? 2 : de < 0 ? -2 : 0; // высота
-    return { adv, dis, effAdv: adv.length > 0 && !dis.length, effDis: dis.length > 0 && !adv.length, cover, autoCrit, hg,guardDog };
+    return { adv, dis, effAdv: adv.length > 0 && !dis.length, effDis: dis.length > 0 && !adv.length, cover, coverWhy, autoCrit, hg,guardDog };
   }
   function sneakOk(s, att, tgt, ab, ctx) {
     if (!att.sneakDice || att.sneakUsed || ab.atk !== 'weapon' || !(ab.finesse || ab.ranged) || ctx.effDis) return false;
@@ -3243,7 +3244,7 @@ const HERO_LOOKS = {
     if (hasEffect(tgt, 'guided')) removeEffect(tgt, 'guided');
     ev.push({ t: 'attack', unit: att.id, target: tgt.id, ranged: !!ab.ranged });
     const head = `${opts.reaction ? '⟲ Удар вдогонку: ' : ''}${att.name} → ${tgt.name} (${ab.name}).`;
-    const rollTxt = `${r.txt} ${fmtB(ab.toHit) || '+0'}${ctx.hg ? ` ${fmtB(ctx.hg)} (${ctx.hg > 0 ? 'с высоты' : 'снизу вверх'})` : ''} = ${total} против защиты ${ac}${ctx.cover ? ' (укрытие +2)' : ''}`;
+    const rollTxt = `${r.txt} ${fmtB(ab.toHit) || '+0'}${ctx.hg ? ` ${fmtB(ctx.hg)} (${ctx.hg > 0 ? 'с высоты' : 'снизу вверх'})` : ''} = ${total} против защиты ${ac}${ctx.cover ? ` (укрытие +${ctx.cover}${ctx.coverWhy ? ': ' + ctx.coverWhy : ''})` : ''}`;
     // Реакция «Щит»
     if (hit && r.nat < critRange && total < ac + 5 && tryShield(s, tgt, ev)) {
       log(ev, `${head} ${rollTxt} — попало бы, но Защита теперь ${ac + 5}: промах.`, 'miss');
@@ -4082,33 +4083,35 @@ const HERO_LOOKS = {
   function melt(s,c,ev){
     const k=ck(c.x,c.y),ice=s.field.ice[k];if(!ice)return;
     const u=unitAt(s,c.x,c.y);delete s.field.ice[k];setTile(s,c.x,c.y,ice.ch);
+    if(ev)logOnce(ev,`💧 Лёд тает${ice.ch==='w'?' — снова глубокая вода':''}.`,'info');
     if(!u||ice.ch!=='w'||u.traits.waterWalk)return;
     const candidates=[];
     for(let y=0;y<s.h;y++)for(let x=0;x<s.w;x++)if(!water(s,{x,y})&&fitsAt(s,u,x,y))candidates.push({x,y});
     candidates.sort((a,b)=>cheb(a,u)-cheb(b,u));
-    if(candidates.length){const p=candidates[0];Object.assign(u,p);knockProne(s,u,ev);ev.push({t:'teleport',unit:u.id,to:p});}
+    if(candidates.length){const p=candidates[0];Object.assign(u,p);if(ev)log(ev,`${u.name} проваливается под лёд и выбирается на ближайший берег — сбит с ног.`,'bad');knockProne(s,u,ev);ev.push({t:'teleport',unit:u.id,to:p});}
   }
   function ignite(s,c,n=3){
     if(!water(s,c)&&validPos(s,c)&&!s.field.ice[ck(c.x,c.y)]){s.field.burn[ck(c.x,c.y)]=Math.max(s.field.burn[ck(c.x,c.y)]||0,s.round+n);s.field.revision++;}
   }
   function splash(s,c,n,type,ev,source,save){
     for(const t of s.units.filter(t=>!t.dead&&cheb(c,t)<=1)){
-      const amount=save&&savingThrow(s,t,'dex',save,false).success?Math.floor(n/2):n;
+      const half=save&&savingThrow(s,t,'dex',save,false).success,amount=half?Math.floor(n/2):n;
+      log(ev,`${t.name} рядом со взрывом: ${amount} урона${half?' (увернулся — половина)':''}.`,'hit');
       applyDamage(s,t,amount,false,ev,type,source);
     }
   }
   function strikeTerrain(s,c,ab,source,ev,side,all=false,amount,damagedEdges){
     if(!s.fieldVersion||!validPos(s,c))return;
     const k=ck(c.x,c.y),obj=objectAt(s,c),ch=s.grid[c.y][c.x],type=terrainAt(s,c.x,c.y).id;
-    if(ab.dmg==='cold'&&(water(s,c)||s.field.ice[k])){s.field.ice[k]={ch:s.field.ice[k]?.ch||ch,until:s.round+3};setTile(s,c.x,c.y,'i');}
-    if(ab.dmg==='fire'&&s.field.ice[k])melt(s,c,ev);
+    if(ab.dmg==='cold'&&(water(s,c)||s.field.ice[k])){const fresh=!s.field.ice[k];s.field.ice[k]={ch:s.field.ice[k]?.ch||ch,until:s.round+3};setTile(s,c.x,c.y,'i');if(fresh)logOnce(ev,`❄ Вода замерзает: лёд на 3 раунда. По нему можно пройти, но каждый, кто ступит, бросает Ловкость (СЛ 10) — провал: падает.`,'info');}
+    if(ab.dmg==='fire'&&s.field.ice[k]){logOnce(ev,'🔥 Огонь растапливает лёд.','info');melt(s,c,ev);}
     const hp=obHp[type],inside=c.x>0&&c.x<s.w-1&&c.y>0&&c.y<s.h-1;
     const blast=ab.kind==='area'||ab.id==='mine';const rolled=()=>amount??roll(s,ab.dice||'1d4',false,ab.dmgMod||0).total;
     const edges=all?[...new Set(['N','S','E','W'].map(d=>edgeAt(s,c.x,c.y,d)).filter(Boolean))]:[edgeChoice(s,c,side)].filter(Boolean);
     for(const e of edges){
       if(damagedEdges){const key=edgeKey(e.x,e.y,e.side);if(damagedEdges.has(key))continue;damagedEdges.add(key);}
-      if(e.type==='stone'&&ab.dmg!=='bludgeoning'&&!blast)continue;
-      const dmgE=rolled()*(source?.cls==='inventor'?2:1);e.hp-=dmgE;if(ab.dmg==='fire'&&e.type==='wood')e.burning=s.round+3;
+      if(e.type==='stone'&&ab.dmg!=='bludgeoning'&&!blast){log(ev,'Каменная стенка не поддаётся: её ломает только дробящий урон или взрыв.','miss');continue;}
+      const dmgE=rolled()*(source?.cls==='inventor'?2:1);e.hp-=dmgE;if(ab.dmg==='fire'&&e.type==='wood'&&!e.burning){e.burning=s.round+3;log(ev,`🔥 ${EDGE_RULES[e.type][0]} загорается: теряет 5 прочности каждый раунд и сгорит через 3 раунда.`,'hit');}
       if(e.hp<=0){delete s.edges[edgeKey(e.x,e.y,e.side)];s.hasEdges=Object.keys(s.edges).length>0;log(ev,`${source?source.name+' ломает: ':''}${EDGE_RULES[e.type][0]} (−${dmgE} прочности) — разрушена, путь открыт.`,'hit');}
       else log(ev,`${source?source.name+' бьёт: ':''}${EDGE_RULES[e.type][0]} −${dmgE} прочности, осталось ${e.hp}/${e.max}.`);
       s.field.revision++;
@@ -4119,32 +4122,35 @@ const HERO_LOOKS = {
       if(ab.atk){const n=die(s,20),tot=n+(ab.toHit||0);if(tot<14){log(ev,`${who} → Турель (${ab.name}). d20: ${n} ${fmtB(ab.toHit||0)} = ${tot} против защиты 14 — промах.`,'miss');return;}}
       const dmg=rolled()*(source?.cls==='inventor'?2:1);obj.hp-=dmg;log(ev,`${who} бьёт турель: −${dmg} прочности${obj.hp>0?`, осталось ${obj.hp}/10`:' — турель сломана'}.`,'hit');if(obj.hp<=0)delete s.field.objects[k];s.field.revision++;return;
     }
-    if(obj?.type==='rope'){delete s.field.objects[k];const t=unitAt(s,c.x,c.y),d=roll(s,'3d6').total;if(t)applyDamage(s,t,savingThrow(s,t,'dex',13,false).success?Math.floor(d/2):d,false,ev,'bludgeoning',source);log(ev,'Подвес обрушился.');s.field.revision++;}
-    if(obj?.type==='mine'){delete s.field.objects[k];s.field.revision++;}
+    if(obj?.type==='rope'){delete s.field.objects[k];const t=unitAt(s,c.x,c.y),d=roll(s,'3d6').total;log(ev,`💥 ${source?source.name+' обрывает подвес':'Подвес обрывается'}: груз падает на клетку (3к6 = ${d} дробящего${t?'':' — внизу никого'}).`,'hit');if(t){const half=savingThrow(s,t,'dex',13,false).success;log(ev,`${t.name} под грузом: Ловкость СЛ 13 — ${half?'успел отскочить, половина: '+Math.floor(d/2):'не успел: '+d} урона.`,half?'miss':'hit');applyDamage(s,t,half?Math.floor(d/2):d,false,ev,'bludgeoning',source);}s.field.revision++;}
+    if(obj?.type==='mine'){delete s.field.objects[k];s.field.revision++;log(ev,`${source?source.name+' разбивает':'Разбита'} мину — она обезврежена.`,'info');}
     if(!hp||(type==='wall'&&(!inside||ab.dmg!=='bludgeoning'&&!blast)))return;
     let dmg=rolled()*(source?.cls==='inventor'?2:1);
-    if(ab.dmg==='fire'&&(type==='tree'||type==='bush')){ignite(s,c,3);if(type==='bush')dmg=hp;}
+    if(ab.dmg==='fire'&&(type==='tree'||type==='bush')){if(!s.field.burn[k])log(ev,`🔥 ${terrainName(type)} загорается: клетка горит 3 раунда (1к6 огнём тому, кто в ней), огонь может перекинуться на соседние деревья и кусты.`,'hit');ignite(s,c,3);if(type==='bush')dmg=hp;}
     const remaining=(s.field.damage[k]??hp)-dmg;
-    if(remaining>0){s.field.damage[k]=remaining;s.field.revision++;return;}
+    if(remaining>0){s.field.damage[k]=remaining;s.field.revision++;if(source)log(ev,`${source.name} бьёт: ${terrainName(type).toLowerCase()} −${dmg}, осталось ${remaining}/${hp}.`);return;}
     delete s.field.damage[k];
     setTile(s,c.x,c.y,({tree:'s',bush:'.',crate:'r',wall:'r',barrel:'.'})[type]);
-    if(type==='crate'&&die(s,4)===1&&!objectAt(s,c))s.field.objects[k]={...c,type:'loot',gold:die(s,6)};
-    if(type==='barrel'&&ab.dmg==='fire'){const d=roll(s,'2d6').total;splash(s,c,d,'fire',ev,source);for(const p of squares(s,c,1))ignite(s,p,2);}
-    log(ev,terrainName(type)+' разрушается.');
+    log(ev,terrainName(type)+' разрушается'+({tree:' — остаётся пень',crate:' — на клетке обломки (2 движения)',wall:' — на клетке обломки (2 движения)'}[type]||'')+'.');
+    if(type==='crate'&&die(s,4)===1&&!objectAt(s,c)){s.field.objects[k]={...c,type:'loot',gold:die(s,6)};log(ev,`В обломках ящика тайник: ${s.field.objects[k].gold} золота. Подойдите и подберите (быстрое действие).`,'good');}
+    if(type==='barrel'&&ab.dmg==='fire'){const d=roll(s,'2d6').total;log(ev,`💥 Бочка с маслом взрывается: 2к6 = ${d} огнём всем рядом, клетки вокруг горят 2 раунда.`,'hit');splash(s,c,d,'fire',ev,source);for(const p of squares(s,c,1))ignite(s,p,2);}
   }
+  function logOnce(ev,text,kind){if(!ev)return;if(!ev.__once)Object.defineProperty(ev,'__once',{value:new Set(),enumerable:false});if(ev.__once.has(text))return;ev.__once.add(text);log(ev,text,kind);}
   function terrainName(type){return {tree:'Дерево',bush:'Куст',crate:'Ящик',wall:'Стена',barrel:'Бочка'}[type]||'Препятствие';}
   function chainLightning(s,src,t,amount,ev){
     if(!s.fieldVersion||!water(s,t)||amount<2)return;
     const seen=new Set([ck(t.x,t.y)]),q=[{x:t.x,y:t.y}];
     for(let i=0;i<q.length;i++)for(const [dx,dy] of cardinal){const p={x:q[i].x+dx,y:q[i].y+dy},k=ck(p.x,p.y);if(water(s,p)&&!seen.has(k)){seen.add(k);q.push(p);}}
-    for(const o of s.units)if(o!==t&&!o.dead&&cheb(t,o)<=2&&cellsOf(o).some(c=>seen.has(ck(c.x,c.y))))applyDamage(s,o,Math.floor(amount/2),false,ev,'lightning',src,true);
+    const hit=s.units.filter(o=>o!==t&&!o.dead&&cheb(t,o)<=2&&cellsOf(o).some(c=>seen.has(ck(c.x,c.y))));
+    if(hit.length)log(ev,`⚡ Молния расходится по воде: ${hit.map(o=>o.name).join(', ')} в той же воде рядом — половина урона (${Math.floor(amount/2)}).`,'hit');
+    for(const o of hit)applyDamage(s,o,Math.floor(amount/2),false,ev,'lightning',src,true);
   }
   function fieldEntry(s,u,p,ev,forced=false){
     if(!s.fieldVersion)return false;
     const k=ck(u.x,u.y),o=objectAt(s,u);
-    if(forced&&elevAt(s,p)>elevAt(s,u)){applyDamage(s,u,die(s,6),false,ev,'bludgeoning');knockProne(s,u,ev);}
-    if(s.field.burn[k])applyDamage(s,u,die(s,6),false,ev,'fire');
-    if(s.field.ice[k]&&!savingThrow(s,u,'dex',10,false).success){knockProne(s,u,ev);return true;}
+    if(forced&&elevAt(s,p)>elevAt(s,u)){const d=die(s,6);log(ev,`${u.name} срывается с высоты: 1к6 = ${d} дробящего и падает.`,'hit');applyDamage(s,u,d,false,ev,'bludgeoning');knockProne(s,u,ev);}
+    if(s.field.burn[k]){const d=die(s,6);log(ev,`🔥 ${u.name} заходит в огонь: 1к6 = ${d} огнём.`,'hit');applyDamage(s,u,d,false,ev,'fire');}
+    if(s.field.ice[k]){const sv=savingThrow(s,u,'dex',10,false);log(ev,`❄ ${u.name} ступает на лёд. ${sv.text}${sv.success?' — удержался.':' — поскользнулся и упал, движение закончено.'}`,sv.success?'miss':'bad');if(!sv.success){knockProne(s,u,ev);return true;}}
     if(o?.type==='trap'||(o?.type==='mine'&&o.team!==u.team)){
       if(o.type==='mine'){
         ev.push({t:'area',cells:[{x:o.x,y:o.y}]});ev.push({t:'float',unit:u.id,text:'Мина!',color:'crit'});
@@ -4157,10 +4163,14 @@ const HERO_LOOKS = {
     }
     return incapacitated(u);
   }
-  function forceShift(s,u,dx,dy,n,ev){
-    for(let i=0;i<n&&conscious(u);i++){
+  function forceShift(s,u,dx,dy,n,ev,why){
+    const from={x:u.x,y:u.y};
+    try{for(let i=0;i<n&&conscious(u);i++){
       const p={x:u.x,y:u.y},x=p.x+dx,y=p.y+dy;if(wallUnderFoot(s,u,p.x,p.y,dx,dy)||!fitsAt(s,u,x,y))break;
       u.x=x;u.y=y;ev.push({t:'move',unit:u.id,path:[p,{x,y}],forced:true});if(fieldEntry(s,u,p,ev,true))break;
+    }}finally{
+      const moved=Math.abs(u.x-from.x)+Math.abs(u.y-from.y),arrow=dy>0?'↓':dy<0?'↑':dx>0?'→':'←';
+      if(why&&moved)log(ev,`${why} ${u.name} на ${moved} кл. ${arrow}.`,'info');
     }
   }
   function fieldRound(s,ev){
@@ -4168,28 +4178,32 @@ const HERO_LOOKS = {
     for(const [k,v] of Object.entries(s.field.ice))if(v.until<=s.round){const [x,y]=k.split(',').map(Number);melt(s,{x,y},ev);}
     for(const [k,until] of Object.entries(s.field.burn)){
       const [x,y]=k.split(',').map(Number);
-      if(until<=s.round){delete s.field.burn[k];if(s.grid[y][x]==='T')setTile(s,x,y,'s');s.field.revision++;continue;}
+      if(until<=s.round){delete s.field.burn[k];logOnce(ev,s.grid[y][x]==='T'?'Огонь догорел: от дерева остался пень.':'Огонь на клетке погас.','info');if(s.grid[y][x]==='T')setTile(s,x,y,'s');s.field.revision++;continue;}
       for(const [dx,dy] of cardinal){const p={x:x+dx,y:y+dy};if(validPos(s,p)&&['T','*'].includes(s.grid[p.y][p.x])&&!s.field.burn[ck(p.x,p.y)]&&rand(s)<.5)strikeTerrain(s,p,{dmg:'fire',dice:'1d6'},null,ev,null,true);}
     }
-    for(const [k,e] of Object.entries(s.edges))if(e.burning){e.hp-=5;if(e.hp<=0||e.burning<=s.round)delete s.edges[k];s.field.revision++;}
-    for(const [k,o] of Object.entries(s.field.objects))if(o.until&&o.until<=s.round){delete s.field.objects[k];s.field.revision++;}
+    for(const [k,e] of Object.entries(s.edges))if(e.burning){e.hp-=5;const gone=e.hp<=0||e.burning<=s.round;log(ev,`🔥 ${EDGE_RULES[e.type][0]} горит: −5 прочности${gone?' — сгорела дотла, путь открыт.':`, осталось ${e.hp}/${e.max}.`}`,'info');if(gone)delete s.edges[k];s.field.revision++;}
+    for(const [k,o] of Object.entries(s.field.objects))if(o.until&&o.until<=s.round){delete s.field.objects[k];s.field.revision++;if(o.type==='lure')log(ev,'Приманка выдохлась: запах больше не манит зверей.','info');}
   }
   function fieldTurnStart(s,u,ev){
     if(!s.fieldVersion||!conscious(u))return;
-    if(s.field.burn[ck(u.x,u.y)])applyDamage(s,u,die(s,6),false,ev,'fire');
+    if(s.field.burn[ck(u.x,u.y)]){const d=die(s,6);log(ev,`🔥 ${u.name} начинает ход в огне: 1к6 = ${d} огнём. Лучше отойти.`,'hit');applyDamage(s,u,d,false,ev,'fire');}
     u.lureWait=Math.max(0,(u.lureWait||0)-1);
     if(!u.traits.beast)return;
     const bait=Object.values(s.field.objects).filter(o=>o.type==='lure'&&u.team!==o.team).sort((a,b)=>cheb(u,a)-cheb(u,b))[0];
-    if(!bait||!conscious(u)||savingThrow(s,u,'wis',bait.dc||13,false).success||u.boss&&savingThrow(s,u,'wis',bait.dc||13,false).success)return;
+    if(!bait||!conscious(u))return;
+    const sv1=savingThrow(s,u,'wis',bait.dc||13,false);
+    if(sv1.success){log(ev,`👃 ${u.name} чует приманку, но сдерживается. ${sv1.text}.`,'miss');return;}
+    if(u.boss){const sv2=savingThrow(s,u,'wis',bait.dc||13,false);if(sv2.success){log(ev,`👃 ${u.name} (босс) почти поддался приманке, но устоял со второго раза. ${sv2.text}.`,'miss');return;}}
+    log(ev,`👃 ${u.name} не устоял перед приманкой (${sv1.text}): бежит к ней и тратит ход на еду.`,'good');
     const path=[...reachable(s,u).values()].sort((a,b)=>cheb(a,bait)-cheb(b,bait)||a.cost-b.cost)[0];
     if(path?.cost)doMove(s,u,path,ev);
-    if(conscious(u)&&cheb(u,bait)<=1){u.actions=0;delete s.field.objects[ck(bait.x,bait.y)];s.field.revision++;log(ev,u.name+' съедает приманку.');}
+    if(conscious(u)&&cheb(u,bait)<=1){u.actions=0;delete s.field.objects[ck(bait.x,bait.y)];s.field.revision++;log(ev,u.name+' съедает приманку и теряет основное действие этого хода.','good');}
   }
   function fieldTurnEnd(s,u,ev){
     if(!s.fieldVersion||!conscious(u))return;
     const cur=s.field.flow[ck(u.x,u.y)];
-    if(cur&&water(s,u))forceShift(s,u,cur.dx,cur.dy,cur.n,ev);
-    if(s.field.wind&&elevAt(s,u)>0)forceShift(s,u,s.round%2?1:-1,0,1,ev);
+    if(cur&&water(s,u))forceShift(s,u,cur.dx,cur.dy,cur.n,ev,'🌊 Конец хода в воде: течение сносит');
+    if(s.field.wind&&elevAt(s,u)>0)forceShift(s,u,s.round%2?1:-1,0,1,ev,'🌬 Конец хода на высоте: ветер сдувает');
     if(getEffect(u,'restrained')?.rootDC){const sv=savingThrow(s,u,'str',getEffect(u,'restrained').rootDC,true);log(ev,`Конец хода: ${u.name} рвётся из корней. ${sv.text}.`,sv.success?'good':'bad');if(sv.success){removeEffect(u,'restrained');log(ev,`${u.name} вырвался из пут и снова может ходить.`,'good');ev.push({t:'float',unit:u.id,text:'Вырвался!',color:'info'});}else log(ev,`${u.name} всё ещё опутан.`,'bad');}
     const turret=Object.values(s.field.objects).find(o=>o.type==='turret'&&o.owner===u.id);
     if(!turret)return;
@@ -4251,7 +4265,14 @@ const HERO_LOOKS = {
     const FIELD_SAY={placeWall:()=>`${u.name} ставит ${u.level>=5?'каменную стенку':'перегородку'} (прочность ${EDGE_RULES[u.level>=5?'stone':'wood'][1]}): сквозь неё не пройти и не выстрелить.`,
       barricade:()=>`${u.name} ставит баррикаду: за ней укрытие +2 к защите, перешагнуть можно.`,
       turret:()=>`${u.name} ставит турель (10 прочности, защита 14): в конце каждого его хода она стреляет в ближайшего врага на 8 клеток.`,
-      mine:()=>`${u.name} прячет мину. Враг, который наступит на клетку, получит 2к6 огнём (Ловкость, СЛ ${ab.dc||8+u.prof+mod(u.stats.int)} — вполовину).`};
+      mine:()=>`${u.name} прячет мину. Враг, который наступит на клетку, получит 2к6 огнём (Ловкость, СЛ ${ab.dc||8+u.prof+mod(u.stats.int)} — вполовину).`,
+      repair:()=>`${u.name} чинит постройку.`,
+      lure:()=>`${u.name} бросает приманку. 2 раунда звери-враги в начале хода бросают Мудрость (СЛ ${ab.dc||13}): провал — бегут к ней и тратят основное действие на еду.`,
+      cons_lurePouch:()=>`${u.name} бросает мешочек приманки. 2 раунда звери-враги в начале хода бросают Мудрость (СЛ ${ab.dc||13}): провал — бегут к ней и тратят основное действие на еду.`,
+      thicket:()=>`${u.name} выращивает заросли 2×2: клетка стоит 2 движения, в кустах можно спрятаться; друид в них получает укрытие +2.`,
+      roots:()=>`${u.name} — Путы: корни оплетают квадрат 3×3 (клетка стоит 2 движения). Каждый внутри бросает Силу (СЛ ${ab.dc}); провал — опутан, пока друид держит сосредоточение.`,
+      thornStorm:()=>`${u.name} — Шторм шипов: квадрат 3×3, урон 3к8 колющим, Ловкость (СЛ ${ab.dc}) — половина. Потом на месте остаются кусты.`,
+      bearShape:()=>`🐻 ${u.name} превращается в медведя: +15 временных ОЗ (урон сперва снимает их), укус 1к8 + Сила, колдовать нельзя. Когда временные ОЗ кончатся — облик спадёт.`};
     log(ev,FIELD_SAY[id]?FIELD_SAY[id]():u.name+' — '+ab.name+'.');
     if(plan){for(const a of plan.pieces)installEdge(s,a.x,a.y,plan.side,id==='barricade'?'low':u.level>=5?'stone':'wood',u.id);s.hasEdges=true;}
     if(id==='repair'){
@@ -4259,7 +4280,7 @@ const HERO_LOOKS = {
       if(o){const r=roll(s,'2d6').total,was=o.hp;o.hp=Math.min(o.max||10,o.hp+r);log(ev,`Ремонт: 2к6 = ${r}, прочность ${was} → ${o.hp}/${o.max||10}.`);}
     }
     if(['turret','mine','lure','cons_lurePouch'].includes(id)){
-      if(id==='turret')for(const [k,o] of Object.entries(s.field.objects))if(o.type==='turret'&&o.owner===u.id)delete s.field.objects[k];
+      if(id==='turret')for(const [k,o] of Object.entries(s.field.objects))if(o.type==='turret'&&o.owner===u.id){delete s.field.objects[k];log(ev,'Старая турель разобрана на детали: у изобретателя может быть только одна.','info');}
       const lure=id==='lure'||id==='cons_lurePouch';
       s.field.objects[ck(c.x,c.y)]={x:c.x,y:c.y,type:lure?'lure':id,owner:u.id,team:u.team,hp:id==='turret'?10:1,until:lure?s.round+2:0,dc:ab.dc||8+u.prof+mod(u.stats.int)};
       if(id==='lure')u.lureWait=3;
@@ -4267,7 +4288,7 @@ const HERO_LOOKS = {
     if(['thicket','roots','thornStorm'].includes(id)){
       if(id==='thicket')u.fieldThicketUsed=true;
       const cells=squares(s,c,1,id==='thicket'),victims=new Set();
-      const d=id==='thornStorm'?roll(s,'3d8').total:0;
+      const d=id==='thornStorm'?roll(s,'3d8').total:0;if(id==='thornStorm')log(ev,`Шипы: 3к8 = ${d}.`);
       for(const p of cells){
         if(blocksMove(s,p.x,p.y)||water(s,p)||s.field.ice[ck(p.x,p.y)])continue;
         if(s.field.burn[ck(p.x,p.y)])continue;
@@ -4275,7 +4296,7 @@ const HERO_LOOKS = {
         setTile(s,p.x,p.y,id==='roots'?'v':'*');
         const t=unitAt(s,p.x,p.y);if(!t||victims.has(t.id))continue;victims.add(t.id);
         if(id==='roots'&&t!==u){const sv=savingThrow(s,t,'str',ab.dc,true);log(ev,sv.text+'.',sv.success?'miss':'hit');if(!sv.success){addEffect(t,{id:'restrained',src:u.id,conc:true,rootDC:ab.dc,dc:ab.dc});t.move=0;log(ev,`${t.name} опутан корнями: не может ходить. В конце своего хода — бросок Силы, чтобы вырваться.`,'hit');}else log(ev,`${t.name} успевает выдернуть ноги — корни его не держат.`,'miss');}
-        if(id==='thornStorm')applyDamage(s,t,savingThrow(s,t,'dex',ab.dc,true).success?Math.floor(d/2):d,false,ev,'piercing',u);
+        if(id==='thornStorm'){const sv=savingThrow(s,t,'dex',ab.dc,true);log(ev,`${sv.text} — ${sv.success?'половина: '+Math.floor(d/2):d} урона.`,sv.success?'miss':'hit');applyDamage(s,t,sv.success?Math.floor(d/2):d,false,ev,'piercing',u);}
       }
       ev.push({t:'area',unit:u.id,cells});
     }
@@ -4415,6 +4436,15 @@ const HERO_LOOKS = {
     return {state:s, events:ev};
   }
   function rollInitiative(s,ev){
+    if(s.fieldVersion&&s.field){
+      if(s.field.wind)log(ev,'🌬 На этой карте ветер: кто заканчивает ход на возвышенности, того сдувает на 1 клетку (направление меняется каждый раунд).','info');
+      if(Object.keys(s.field.flow||{}).length)log(ev,'🌊 На этой карте течение: кто заканчивает ход в воде, того сносит на 1–2 клетки по стрелке.','info');
+      const kinds=new Set(Object.values(s.field.objects||{}).map(o=>o.type));
+      if(kinds.has('rope'))log(ev,'Подвес: груз на верёвке. Ударьте по нему — он рухнет на клетку под собой (3к6, Ловкость СЛ 13 — половина).','info');
+      if(kinds.has('brazier'))log(ev,'Жаровня: стоя рядом, её можно опрокинуть за бонус — соседняя клетка загорится на 2 раунда.','info');
+      if(kinds.has('ladder'))log(ev,'Лестница: по ней можно подняться на высокий уступ, куда иначе не залезть.','info');
+      if(s.grid.some(r=>r.includes('o')))log(ev,'Бочки с маслом: от огня взрываются (2к6 огнём всем рядом).','info');
+    }
     log(ev, 'Бросаем инициативу (d20 + Ловкость).', 'round');
     for (const u of s.units) { u.initDie=die(s,20);u.init = u.initDie + mod(u.stats.dex) + (u.initBonus || 0); u._tb = rand(s); }
     const sorted = s.units.slice().sort((a, b) => b.init - a.init || b.stats.dex - a.stats.dex || (s.fieldVersion ? Number(b.kind==='hero')-Number(a.kind==='hero'):0) || a._tb - b._tb);
