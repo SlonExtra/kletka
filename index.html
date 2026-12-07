@@ -475,7 +475,7 @@ body.myturn::after{content:'';position:fixed;inset:0;pointer-events:none;z-index
 .shopQuote{font:italic 18px/1.3 Georgia,serif;color:#deceac}.shopPolicy,#merchantFeedback{font-size:15px;color:#c7c5b6}.shopPolicy{margin:10px 0 16px}#merchantFeedback{min-height:1.4em;margin:10px 0 0;color:#efce93}
 .merchRow{display:grid;grid-template-columns:32px 1fr auto;align-items:center;gap:12px;border-top:1px solid var(--camp-line);padding:11px 0}
 .merchRow>.ico{color:#dfbf8f}.merchRow b{font-size:17px}.merchRow small{display:block;color:#c7c5b6;font-size:14px;line-height:1.25;margin-top:3px}.merchRow .priceBtn{background:#413a2a;border:1px solid #92774c;color:#ffdc9f;min-width:78px;border-radius:4px;cursor:pointer;padding:7px}.priceBtn small{color:inherit}.priceBtn:disabled{opacity:.55;cursor:default}
-.devSheet{max-width:460px}.devSheet label{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px 0}.devSheet select{min-width:100px}.devSheet fieldset{border:1px solid var(--line);margin:14px 0}
+.devSheet{max-width:520px;max-height:92vh;overflow:auto}.devRow{display:grid;grid-template-columns:110px minmax(0,1fr) auto;align-items:center;gap:8px;margin:7px 0}.devRow select,.devRow input{min-width:0;width:100%}.devRow>span{color:#c7cef3}#devResult{color:#93eade;min-height:1.2em}.devRow input{min-height:40px;padding:6px 10px;border:2px solid #14162c;background:#1f2246;color:#fff;font:inherit}.devSheet label{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px 0}.devSheet select{min-width:100px}.devSheet fieldset{border:1px solid var(--line);margin:14px 0}
 @media(max-width:660px){#mHome,#mMerchant{padding:0}.hub{border-inline:0}.hubScene{min-height:365px;background-position:65% 33%}.hubIntro{max-width:100%;padding:22px 17px}.hubIntro h2{font-size:54px}.hubScene::before{background:linear-gradient(0deg,#101b20ef 1%,#101b2080 45%,transparent 76%)}.hubHeader,.hubFooter{padding-inline:16px}.hubServices{grid-template-columns:1fr}.hubPlace+button{border:0;border-top:1px solid var(--camp-line)}.placeIcon{width:40px;height:40px}.hubPlace{padding:15px 18px}.hubFooter button{font-size:14px}.campShop{grid-template-columns:1fr}.shopPortrait{min-height:153px;padding:13px 17px;background-size:cover;background-position:center 34%;gap:8px}.shopPortrait h2{font-size:27px}.shopPortrait h2 br{display:none}.shopPortrait h2 br::after{content:' '}.shopPortrait p{margin-bottom:1px}.campBack{padding:5px 12px;min-height:34px}.merchRow{grid-template-columns:24px 1fr auto;gap:8px}.shopHead .hubFunds{gap:4px}}
 
 
@@ -761,6 +761,7 @@ body.myturn::after{border-radius:0;box-shadow:inset 0 0 0 3px #ffd44899;animatio
 .fieldEdge.fresh{animation:edgePop .6s ease-out}
 @media(max-width:600px){.fieldEdge.N,.fieldEdge.S{height:10px}.fieldEdge.N{top:-6px}.fieldEdge.S{bottom:-6px}.fieldEdge.W,.fieldEdge.E{width:10px}.fieldEdge.W{left:-6px}.fieldEdge.E{right:-6px}.fieldEdge.ed-low.N,.fieldEdge.ed-low.S{height:8px}.fieldEdge.ed-low.E,.fieldEdge.ed-low.W{width:8px}}
 @keyframes edgePop{0%{transform:scale(1.5);filter:brightness(2.2)}60%{transform:scale(.95)}100%{transform:none}}
+.cell.burnPick::after{inset:2px;background:#ff8a2a33;border:3px dashed #ffb34a;box-shadow:inset 0 0 14px #ff7a1a88;animation:burnPick 1s ease-in-out infinite alternate}.cell.burnPick::before{content:'🔥';position:absolute;inset:0;display:grid;place-items:center;font-size:clamp(14px,2.2vw,26px);opacity:.75;z-index:2;pointer-events:none}@keyframes burnPick{to{background:#ff8a2a55}}
 /* механизмы на поле */
 .ab.site .nm{font-size:12px}
 .siteSpot{position:absolute;z-index:5;pointer-events:none;box-sizing:border-box}
@@ -941,7 +942,7 @@ body.inLesson .boardwrap{padding-bottom:var(--coachH,0px)}body.inLesson #bBag,bo
   <header class="top">
     <h1>Клетка и кость<small>Пошаговый бой по правилам D&amp;D 5e (2014)</small></h1>
     <div class="tools">
-      <button class="btn dbg" data-open-dev aria-label="Меню разработчика" title="Меню разработчика">⚙</button>
+      <button class="btn dbg" data-open-dev aria-label="Меню разработчика" title="Меню разработчика">🛠 Разраб</button>
       <button class="btn" id="bBag" hidden title="Вещи отряда (в бою только посмотреть)">Вещи</button>
       <button class="btn" id="bNew" title="Пауза, настройки, справка (Esc)">Меню</button>
     </div>
@@ -1033,6 +1034,17 @@ body.inLesson .boardwrap{padding-bottom:var(--coachH,0px)}body.inLesson #bBag,bo
     <label>Сложность следующей вылазки<select id="devDifficulty"></select></label>
     <label>Управление отрядом в Башне<select id="devTowerControl"><option value="human">Человек</option><option value="ai">ИИ</option></select></label>
     <fieldset><legend>Песочница</legend><label>Синие<select id="cA"><option value="human">Человек</option><option value="ai">ИИ</option></select></label><label>Красные<select id="cB"><option value="ai">ИИ</option><option value="human">Человек</option></select></label></fieldset>
+    <fieldset class="devRes"><legend>Ресурсы — сразу на склад и в казну</legend>
+      <p class="small" id="devTestNote"></p>
+      <div class="devRow"><span>Золото</span><input type="number" id="devGold" value="500" min="1" step="50"><button class="btn" data-dev-add="gold">+ Добавить</button></div>
+      <div class="devRow"><span>Вещь</span><select id="devItem"></select></div>
+      <div class="devRow" id="devBaseRow"><span>Основа</span><select id="devBase"></select></div>
+      <div class="devRow"><span>Сколько</span><input type="number" id="devCount" value="1" min="1" max="20"><button class="btn" data-dev-add="item">+ На склад</button></div>
+      <div class="devRow"><span>Корм питомцев</span><input type="number" id="devFeed" value="100" min="1" step="10"><button class="btn" data-dev-add="feed">+ Добавить</button></div>
+      <div class="devRow"><span>Яйцо</span><select id="devEgg"></select><button class="btn" data-dev-add="egg">+ Положить</button></div>
+      <div class="devRow"><span>Питомцы</span><button class="btn" data-dev-add="rest">Все отдохнули</button></div>
+      <p class="small" id="devResult" aria-live="polite"></p>
+    </fieldset>
     <button class="btn" id="tAutoBtn" title="ИИ выбирает двери, награды и ведёт бои">Автопилот вылазки</button>
     <div class="row2"><fieldset class="statsField"><legend>Статистика</legend><p class="small" id="statsSummary"></p><a class="btn" href="report.html" target="_blank" rel="noopener">Отчёт</a> <button class="btn" id="statsDownload">Скачать события</button></fieldset><button class="go" id="devClose">Готово</button></div>
   </div>
@@ -1044,7 +1056,7 @@ body.inLesson .boardwrap{padding-bottom:var(--coachH,0px)}body.inLesson #bBag,bo
 
 <div class="modal screen" id="mPrep" role="dialog" aria-modal="true" aria-labelledby="prepTitle">
   <div class="sheet wide prep">
-    <div class="tTop"><button class="btn" id="prepBack">← Назад</button><h2 id="prepTitle">Подготовка</h2><span class="sp"></span><button class="btn dbg" data-open-dev aria-label="Меню разработчика" title="Меню разработчика">⚙</button></div>
+    <div class="tTop"><button class="btn" id="prepBack">← Назад</button><h2 id="prepTitle">Подготовка</h2><span class="sp"></span><button class="btn dbg" data-open-dev aria-label="Меню разработчика" title="Меню разработчика">🛠 Разраб</button></div>
     <p class="lead" id="prepLead">Выберите башню, сложность и героев. Перед выходом можно заглянуть на склад и в лавку.</p>
     <div id="prepTower"><div class="towerPick" id="towerPick"></div></div>
     <div id="prepDiff"></div>
@@ -1100,7 +1112,7 @@ body.inLesson .boardwrap{padding-bottom:var(--coachH,0px)}body.inLesson #bBag,bo
       <div class="tPlayers" id="tPlayers" hidden></div>
       <span class="sp"></span>
       <span class="gold" id="tGold"></span>
-      <button class="btn dbg" data-open-dev aria-label="Меню разработчика" title="Меню разработчика">⚙</button>
+      <button class="btn dbg" data-open-dev aria-label="Меню разработчика" title="Меню разработчика">🛠 Разраб</button>
       <button class="btn" id="tInvBtn">Вещи</button>
       <button class="btn" id="tJournalBtn">Журнал</button>
       <button class="btn" id="tMenuBtn" title="Пауза, настройки, справка (Esc)">Меню</button>
@@ -1161,7 +1173,7 @@ body.inLesson .boardwrap{padding-bottom:var(--coachH,0px)}body.inLesson #bBag,bo
 
 <div class="modal screen" id="mStart" role="dialog" aria-modal="true">
   <div class="sheet wide">
-    <div class="tTop"><button class="btn" id="freeBack">← Назад</button><h2>Песочница</h2><span class="sp"></span><button class="btn dbg" data-open-dev aria-label="Меню разработчика" title="Меню разработчика">⚙</button></div>
+    <div class="tTop"><button class="btn" id="freeBack">← Назад</button><h2>Песочница</h2><span class="sp"></span><button class="btn dbg" data-open-dev aria-label="Меню разработчика" title="Меню разработчика">🛠 Разраб</button></div>
     <p class="lead">Соберите отряд: раса, класс и снаряжение по Книге игрока. Характеристики куплены за 27 очков, расовые бонусы и рост уровня считаются сами.</p>
     <div class="row">
       <div class="fld">Режим<div class="seg" id="segMode"><button data-v="pve">Против чудовищ</button><button data-v="pvp">Отряд на отряд</button></div></div>
@@ -2172,6 +2184,14 @@ const HERO_LOOKS = {
   function initBase(base){
     base.kennel ||= {owned:[...START],feed:0,rest:{},dupes:0,eggs:[]};
     base.shelf ||= {cycle:0,stock:[],holds:[],cart:{}};
+    return testOpen(base);
+  }
+  // Пока игра в тесте: все башни и все питомцы открыты сразу. Для релиза поставить D.TEST_OPEN_ALL = false.
+  D.TEST_OPEN_ALL = true;
+  function testOpen(base){
+    if(!D.TEST_OPEN_ALL||!base)return base;
+    base.unlockedTower=Math.max(base.unlockedTower||0,(D.FIELD_TOWERS?.length||4)-1);
+    if(base.kennel)for(const p of Object.keys(PETS))if(!base.kennel.owned.includes(p))base.kennel.owned.push(p);
     return base;
   }
   // Питомцы отряда одного игрока: сначала оставляем тех, кто свободен и не повторяется,
@@ -2322,6 +2342,7 @@ const HERO_LOOKS = {
   }
   function stow(base) {
     if(!base || !base.supplies || !Array.isArray(base.items))return base;
+    initBase(base);
     const list=ids(base);if(place(list,8,48))return base;
     const incoming=base.arrivals ||= {items:[],supplies:{},gold:0},kept=[];
     for(const id of sortValue(list)){
@@ -2662,7 +2683,7 @@ const HERO_LOOKS = {
   });
   D.FIELD_TOWERS=['Башня искателей','Затопленная цитадель','Горящая кузня','Шпиль ветров'];
   const maps=[
-    {key:'floodgate',name:'Залы прилива',theme:'stone',grid:['AA..~~..BB','AA..~w..BB','AA..~~^.BB','AA..==..BB','AA..ww..BB','AA..~~..BB','AA..==..BB','AA.^w~..BB','AA..~~..BB','AA..~~..BB'],edges:[{x:5,y:3,side:'E',type:'door'}],objects:[{x:2,y:3,type:'lever',gate:[5,3,'E']},{x:6,y:5,type:'rope'},{x:2,y:6,type:'trap'}]},
+    {key:'floodgate',name:'Залы прилива',theme:'stone',grid:['AA..~~..BB','AA..~w..BB','AA..~~^.BB','AA..==..BB','AA..ww..BB','AA..~~..BB','AA..==..BB','AA.^w~..BB','AA..~~..BB','AA..~~..BB'],edges:[{x:5,y:3,side:'E',type:'wood'}],objects:[{x:6,y:5,type:'rope'},{x:2,y:6,type:'trap'}]},
     {key:'emberForge',name:'Галерея плавильщиков',theme:'planks',grid:['AA......BB','AA.o..b.BB','AA..c...BB','AA^.....BB','AA.^##..BB','AA..##^.BB','AA...o..BB','AA...c..BB','AA.b..o.BB','AA......BB'],edges:[{x:3,y:2,side:'S',type:'wood'},{x:6,y:7,side:'S',type:'stone'}],objects:[{x:3,y:5,type:'brazier'},{x:7,y:3,type:'rope'},{x:3,y:6,type:'trap'}]},
     {key:'windSpire',name:'Мосты над бездной',theme:'cave',grid:['AA......BB','AA.HH...BB','AA.^H...BB','AA..^^..BB','AA.c..c.BB','AA..^^..BB','AA..^H..BB','AA...HH.BB','AA.^....BB','AA......BB'],edges:[{x:5,y:3,side:'E',type:'low'}],objects:[{x:3,y:1,type:'ladder'},{x:6,y:7,type:'ladder'},{x:4,y:6,type:'rope'}]}
   ];
@@ -3928,7 +3949,7 @@ const HERO_LOOKS = {
       for(let y=1;y<s.h-1;y++)for(let x=2;x<s.w-2;x++)if(s.grid[y][x]==='.')cells.push({x,y});
       if(cells.length>=6){
         const a=cells[(s.seed>>>0)%cells.length],b=cells[((s.seed>>>0)+Math.floor(cells.length/2))%cells.length];
-        installEdge(s,a.x,a.y,'S', ['wood','low','door'][Math.abs(s.seed)%3]);
+        installEdge(s,a.x,a.y,'S', ['wood','low','wood'][Math.abs(s.seed)%3]);
         s.field.objects[ck(b.x,b.y)]={...b,type:['rope','brazier','trap'][Math.abs(s.seed)%3]};
       }
     }
@@ -4183,12 +4204,16 @@ const HERO_LOOKS = {
   function interactSite(s,u,cmd,ev){
     const c=cmd.cell;if(!validPos(s,c)||cheb(u,c)>1||u.bonus<1||incapacitated(u))return 'Нужно быстрое действие рядом с объектом';
     const o=objectAt(s,c),edge=edgeChoice(s,c,cmd.side);
-    if(edge?.type==='door')edge.open=!edge.open;
-    else if(o?.type==='lever'){const e=edgeAt(s,...o.gate);if(!e)return 'Решётка разрушена';e.open=!e.open;}
-    else if(o?.type==='brazier'){const [dx,dy]=({N:[0,-1],S:[0,1],E:[1,0],W:[-1,0]})[cmd.side]||[1,0];const p={x:c.x+dx,y:c.y+dy};if(!validPos(s,p))return 'Вне поля';ignite(s,p,2);const t=unitAt(s,p.x,p.y);if(t)applyDamage(s,t,die(s,6),false,ev,'fire',u);delete s.field.objects[ck(c.x,c.y)];}
-    else if(o?.type==='loot'&&u.carried){u.carried.gold+=o.gold;delete s.field.objects[ck(c.x,c.y)];}
+    if(edge?.type==='door'){edge.open=!edge.open;log(ev,`${u.name} ${edge.open?'открывает':'закрывает'} дверь.`);}
+    else if(o?.type==='lever'){const e=edgeAt(s,...o.gate);if(!e)return 'Решётка разрушена';e.open=!e.open;log(ev,`${u.name} дёргает рычаг: решётка ${e.open?'поднята':'опущена'}.`);}
+    else if(o?.type==='brazier'){const [dx,dy]=({N:[0,-1],S:[0,1],E:[1,0],W:[-1,0]})[cmd.side]||[1,0];const p={x:c.x+dx,y:c.y+dy};if(!validPos(s,p))return 'Вне поля';
+      u.bonus--;delete s.field.objects[ck(c.x,c.y)];ignite(s,p,2);s.field.revision++;ev.push({t:'area',cells:[p]});
+      log(ev,`🔥 ${u.name} опрокидывает жаровню: клетка горит 2 раунда. Кто стоит в огне или зайдёт в него — получает 1к6 огнём.`,'hit');
+      const t=unitAt(s,p.x,p.y);if(t){const d=die(s,6);log(ev,`${t.name} в огне: 1к6 = ${d} урона огнём.`,'hit');applyDamage(s,t,d,false,ev,'fire',u);}
+      return null;}
+    else if(o?.type==='loot'&&u.carried){u.carried.gold+=o.gold;delete s.field.objects[ck(c.x,c.y)];log(ev,`${u.name} подбирает ${o.gold} золота из тайника.`,'good');}
     else return 'Здесь нечем воспользоваться';
-    u.bonus--;s.field.revision++;log(ev,u.name+' взаимодействует с объектом.');return null;
+    u.bonus--;s.field.revision++;return null;
   }
   function prepCommand(s,cmd,ev){
     const d=s.deployment,pid=cmd.pid;
@@ -4965,7 +4990,7 @@ const HERO_LOOKS = {
     return null;
   }
   function newBase() {
-    return { items: ['cloakProtection'], gold: 75, supplies: { potionHealing: 2, alchemistFire: 1 } };
+    return DND.Economy.initBase({ items: ['cloakProtection'], gold: 75, supplies: { potionHealing: 2, alchemistFire: 1 } });
   }
 
   function cargoOf(run) {
@@ -6351,7 +6376,7 @@ function setHp(id, hp) {
 }
 
 /* ---------- подсветка ---------- */
-const CELL_CLS = ['reach', 'risky', 'path', 'dest', 'area', 'aoe', 'safe', 'inrange', 'aura', 'tp'];
+const CELL_CLS = ['reach', 'risky', 'path', 'dest', 'area', 'aoe', 'safe', 'inrange', 'aura', 'tp', 'burnPick'];
 function clearCells() {
   for (const c of board.querySelectorAll('.cell')) { c.classList.remove(...CELL_CLS); c.querySelector('.cost')?.remove(); }
   for (const t of board.querySelectorAll('.tok')) t.classList.remove('tg', 'ally-tg', 'picked');
@@ -6369,7 +6394,7 @@ function renderHighlights() {
   if (!humanTurn() || busy) { brazierAt = null; return; }
   const u = curU();
   if (brazierAt) { // куда опрокинуть жаровню
-    for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) cellEl(brazierAt.x + dx, brazierAt.y + dy)?.classList.add('inrange');
+    for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) { const ok = S && brazierAt.x + dx >= 0 && brazierAt.y + dy >= 0 && brazierAt.x + dx < S.w && brazierAt.y + dy < S.h; if (ok) cellEl(brazierAt.x + dx, brazierAt.y + dy)?.classList.add('inrange', 'burnPick'); }
     $('#status').innerHTML = 'Куда опрокинуть жаровню? Нажмите на соседнюю с ней клетку. Esc — отмена.';
     return;
   }
@@ -6750,7 +6775,7 @@ function siteSpot(x,on){
   if(x.spot){const g=x.spot;const r=document.createElement('div');r.className='siteSpot edge '+g.side;r.style.cssText=`left:${g.x*100/S.w}%;top:${g.y*100/S.h}%;width:${100/S.w}%;height:${100/S.h}%`;board.append(r);}
 }
 function renderTowerPicker(){
- const base=readRecord()?.base||{},max=base.unlockedTower||0;
+ const base=D.Economy.initBase(readRecord()?.base||T.newBase()),max=base.unlockedTower||0;
  const el=$('#towerPick');if(!el)return;
  const tier=Math.max(0,Math.min(max,cfg.towerChoice||0));cfg.towerChoice=tier;
  el.innerHTML=`<fieldset class="towerArtChoices"><legend>Башня</legend>${D.FIELD_TOWERS.map((name,i)=>`<label class="towerDestination"><input type="radio" name="fieldTower" value="${i}" ${i===tier?'checked':''} ${i>max?'disabled':''}><img src="img/tower-${i}.webp" width="766" height="510" alt=""><span class="caption">${name}${i>max?' <small>После победы в предыдущей</small>':''}</span></label>`).join('')}</fieldset>${max>tier||base.clearedTowers?.includes(tier)?`<label><input type="checkbox" id="eliteSeal" ${cfg.eliteSeal?'checked':''}> Печать элиты (+25% золота)</label><label><input type="checkbox" id="liftSeal" ${cfg.liftSeal?'checked':''}> Редкий подъёмник (+25% золота)</label>`:''}`;
@@ -8044,8 +8069,69 @@ function openDeveloper(button) {
   $('#devTowerControl').value = cfg.testAI ? 'ai' : 'human';
   $('#devTowerControl').disabled = guest;
   $('#cA').value = cfg.freeControl.A; $('#cB').value = cfg.freeControl.B;
+  if(!$('#devItem').options.length)devItemOptions();
+  $('#devTestNote').textContent=D.TEST_OPEN_ALL?'Режим теста: все башни и все питомцы уже открыты у всех игроков.':'';
+  $('#devResult').textContent='';
+  $('.devRes').disabled=guest;
   syncAIBtn(); openModal('mDev'); $('#devClose').focus();
 }
+// ---- меню разработчика: ресурсы ----
+const DEV_NATURAL=new Set(['unarmed','claw','bite','beak','gore','rock','web']);
+function devItemOptions(){
+  const opt=(v,l)=>`<option value="${esc(v)}">${esc(l)}</option>`, group=(l,list)=>list.length?`<optgroup label="${esc(l)}">${list.join('')}</optgroup>`:'';
+  const supplies=Object.entries(D.CONSUMABLES).map(([id,c])=>opt(id,c.name));
+  const named=Object.entries(D.ITEMS).filter(([,it])=>it.slot).map(([id,it])=>opt(id,it.name+' · '+(D.RARITY[it.rarity]?.name||'')));
+  const tpl=Object.entries(D.TEMPLATES).map(([k,T])=>{const sample=D.itemDef(k)||D.itemDef(k+':'+(T.kind==='armor'?'chainMail':T.kind==='weapon'?'longsword':'fire'));const label=T.kind==='weapon'?'Оружие':T.kind==='armor'?'Доспех':T.kind==='shield'?'Щит':'Кольцо';return opt('tpl:'+k,label+(T.suffix?' '+T.suffix:/^field/.test(k)?' обычное':'')+(sample?' · '+(D.RARITY[sample.rarity]?.name||''):''))});
+  $('#devItem').innerHTML=group('Расходники',supplies)+group('Магические вещи',named)+group('Оружие и доспехи (выбери основу)',tpl);
+  $('#devEgg').innerHTML=[...new Set(Object.values(ECO.PETS).map(p=>p[1]))].map(r=>opt(r,'Яйцо: '+(D.RARITY[r]?.name||r))).join('');
+  devBaseOptions();
+}
+function devBaseOptions(){
+  const v=$('#devItem').value||'', k=v.startsWith('tpl:')?v.slice(4):'', T=D.TEMPLATES[k];
+  let list=[];
+  if(T){
+    if(T.kind==='weapon')list=Object.keys(D.WEAPONS).filter(w=>!DEV_NATURAL.has(w)).map(w=>k+':'+w);
+    else if(T.kind==='armor')list=Object.keys(D.ARMOR).filter(a=>a!=='none').map(a=>k+':'+a);
+    else if(T.kind==='shield')list=[k];
+    else list=ECO.elements.map(e=>k+':'+e);
+    list=list.filter(id=>D.itemDef(id));
+  }
+  $('#devBaseRow').hidden=list.length<2;
+  $('#devBase').innerHTML=list.map(id=>`<option value="${esc(id)}">${esc(D.itemDef(id).name)}</option>`).join('');
+}
+function devItemId(){const v=$('#devItem').value;return v.startsWith('tpl:')?$('#devBase').value:v;}
+function devItemName(id){return (D.CONSUMABLES[id]||D.itemDef(id))?.name||id;}
+// Меняет склад того, кто играет на этом устройстве: дома — запись сохранения, в башне — склад текущей вылазки.
+function devBank(change){
+  if(NET.role==='guest'){toast('Ресурсы добавляет хозяин комнаты');return false;}
+  const inRun=!!(RUN&&!RUN.over&&RUN.party);
+  if(inRun){const b=ECO.initBase(T.baseFor(RUN,myPid()));const msg=change(b);ECO.stow(b);saveRun();devRefresh();return msg;}
+  const record=readRecord()||{},b=ECO.initBase(record.base||T.newBase());const msg=change(b);ECO.stow(b);record.base=b;
+  const rev=writeRecord(record,record.storageRevision);if(RUN&&RUN.storageRevision===record.storageRevision){RUN.base=b;RUN.storageRevision=rev;}
+  devRefresh();return msg;
+}
+function devRefresh(){
+  renderHubLedger();
+  if(RUN&&$('#mTower').classList.contains('show'))renderTower();
+  if($('#mKennel').classList.contains('show'))renderKennel();
+  if($('#mMerchant').classList.contains('show'))renderMerchant();
+  if($('#mInv').classList.contains('show'))renderInv();
+  if($('#mPrep').classList.contains('show'))renderPrepParts();
+}
+$('#mDev').addEventListener('click',e=>{
+  const b=e.target.closest('[data-dev-add]');if(!b)return;
+  const n=(id,lo=1,hi=100000)=>Math.max(lo,Math.min(hi,Math.floor(+$(id).value)||lo));
+  const msg=devBank(base=>{
+    const kind=b.dataset.devAdd;
+    if(kind==='gold'){const g=n('#devGold');base.gold+=g;return `+${g} золота. В казне: ${base.gold}.`;}
+    if(kind==='item'){const id=devItemId();if(!id)return 'Выбери вещь';const c=n('#devCount',1,20);ECO.give(base,id,c);const over=(base.arrivals?.items?.length||0)+Object.values(base.arrivals?.supplies||{}).reduce((a,x)=>a+x,0);return `${devItemName(id)} ×${c} — на складе.`+(over?' Склад полон: лишнее ждёт в «Поступлениях».':'');}
+    if(kind==='feed'){const f=n('#devFeed');base.kennel.feed+=f;return `+${f} корма. Всего: ${base.kennel.feed}.`;}
+    if(kind==='egg'){base.kennel.eggs.push($('#devEgg').value);return 'Яйцо положено: вылупится после следующей вылазки.';}
+    if(kind==='rest'){base.kennel.rest={};return 'Все питомцы снова готовы к вылазке.';}
+  });
+  if(msg)$('#devResult').textContent=msg;
+});
+$('#devItem').addEventListener('change',devBaseOptions);
 function closeDeveloper() {
   closeModal('mDev');
   if (devReturnFocus?.isConnected) devReturnFocus.focus();
@@ -9227,7 +9313,7 @@ const HINTS={
  bag:'Сумка — это сетка. Каждая вещь занимает несколько клеток, её можно повернуть клавишей R. Не влезло — не унесёшь.',
  kennel:'Зверинец: здесь живут питомцы. Новых можно приручить за корм, который приносишь из вылазок.',
  level:'Отряд вырос в уровне. Новые приёмы уже на панели умений.',
- mechanism:'Рядом дверь, рычаг или жаровня. Кнопки для них появились на панели умений, справа: «Открыть дверь», «Дёрнуть рычаг»… Каждая тратит бонус (▲). Наведи на кнопку — на поле подсветится, что она изменит.'};
+ mechanism:'Рядом жаровня или тайник с золотом. Кнопка для них появилась на панели умений, справа. Жаровню можно опрокинуть: нажми кнопку, потом клетку рядом с жаровней — туда разольётся огонь. Каждое такое действие тратит бонус (▲). Наведи на кнопку — на поле подсветится, что она изменит.'};
 function uiRead(k,def){try{return JSON.parse(localStorage.getItem(k))??def}catch{return def}}
 function uiSave(k,val){try{localStorage.setItem(k,JSON.stringify(val))}catch{}}
 const uiHintsSeen=new Set(uiRead('kik-hints-seen',[])),hintQueue=[];

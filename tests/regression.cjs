@@ -21,6 +21,7 @@ assert.equal(E.coverSource(board, source, target).x, 3, 'Укрытие на л�
 assert.equal(E.coverSource(board, {x:3,y:2}, target), null, 'Соседняя клетка');
 board.grid=['.....','.....','...b.','.....','.....'];
 assert.equal(E.coverSource(board,{x:1,y:1},{x:3,y:3}).x,3,'Луч касается угла ящика');
+const testOpenAll=D.TEST_OPEN_ALL;D.TEST_OPEN_ALL=false; // проверяем обычное открытие башен, без режима теста
 const run=T.newRun({seed:2345,players:[{pid:'a',name:'А'},{pid:'b',name:'Б'}],party:D.DEFAULT_PARTY.map((h,i)=>({...h,owner:i%2?'b':'a'})),difficulty:'tactician',bankHost:'a',base:T.newBase(),bases:{b:T.newBase()}});
 const initial={a:run.base.gold,b:T.baseFor(run,'b').gold};
 run.wallet.a=6;run.wallet.b=9;
@@ -31,6 +32,9 @@ assert.equal(run.base.gold,initial.a+6);
 assert.equal(T.baseFor(run,'b').gold,initial.b+9);
 assert.equal(run.base.unlockedTower,1);
 assert.equal(T.baseFor(run,'b').unlockedTower,1);
+D.TEST_OPEN_ALL=testOpenAll;
+if(D.TEST_OPEN_ALL){const fresh=T.newBase();assert.equal(fresh.unlockedTower,D.FIELD_TOWERS.length-1,'В тесте открыты все башни');assert.equal(fresh.kennel.owned.length,Object.keys(D.Economy.PETS).length,'В тесте открыты все питомцы');}
+for(const m of Object.values(D.MAPS))assert.ok(!(m.edges||[]).some(e=>e.type==='door')&&!(m.objects||[]).some(o=>o.type==='lever'),'На картах нет дверей и рычагов: '+m.key);
 const before=JSON.stringify(run.receipts);
 T.endExpedition(run,'win');
 assert.equal(JSON.stringify(run.receipts),before);
