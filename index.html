@@ -934,6 +934,42 @@ body.inLesson .boardwrap{padding-bottom:var(--coachH,0px)}body.inLesson #bBag,bo
 .hintNote.battleHint{position:static;inset:auto;transform:none;flex:1 0 100%;max-width:none;width:100%;margin:2px 0 0;justify-content:space-between;padding:4px 8px;border:1px solid #dcc464;border-left-width:3px;box-shadow:none;font-size:13px;line-height:1.2}.hintNote.battleHint button{min-height:24px;padding:0 7px}
 @media(max-width:600px){.hintNote.battleHint{font-size:11px;padding:2px 5px;margin:0}.hintNote.battleHint button{min-height:24px}}
 
+
+/* ===== интерфейс боя v2: тонкая верхняя полоса, меню «☰», карточка героя над действиями, действия по группам ===== */
+.topMenu{position:relative;margin-left:auto;flex:none}
+.menuBtn{min-width:46px;min-height:40px;font-size:22px;line-height:1;padding:4px 10px}
+.topMenu .tools{display:none;position:absolute;right:0;top:calc(100% + 6px);z-index:45;flex-direction:column;align-items:stretch;gap:6px;min-width:260px;padding:8px;background:#252d5a;border:2px solid var(--cel-ink,#14162c);border-radius:4px;box-shadow:4px 4px 0 var(--cel-ink,#14162c),0 12px 30px #000a}
+.topMenu.open .tools{display:flex}.topMenu.open .menuBtn{background:#554782}
+.topMenu .tools .btn{justify-content:flex-start;text-align:left;width:100%;min-height:40px}
+.top h1{display:none}
+.boardwrap{position:relative}
+.boardwrap>.status{position:absolute;top:8px;left:50%;transform:translateX(-50%);z-index:20;max-width:min(92%,640px);padding:7px 14px;border-radius:4px;background:#1b1d3bee;border:2px solid var(--cel-gold,#f3bf50);color:#fff3db;font-size:14px;line-height:1.35;text-align:center;box-shadow:3px 3px 0 #000a;pointer-events:auto}
+.boardwrap>.status:empty{display:none}
+.unitMini{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;align-items:center;cursor:pointer;padding:8px 10px!important;margin:0}
+.unitMini:hover,.unitMini:focus-visible{outline:2px solid var(--cel-gold,#f3bf50);outline-offset:1px}
+.unitMini .umPic .mini{width:48px;height:48px}
+.umBody{min-width:0;display:flex;flex-direction:column;gap:5px}
+.umName{font:800 16px var(--display);color:#fff1cc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;gap:6px;align-items:center}
+.umFx{display:inline-flex;gap:3px;font:600 13px var(--letter)}.umFx .fx{display:inline-grid;place-items:center;min-width:20px;height:20px;border-radius:50%;background:#3b2f63;border:1px solid #ffffff33;color:#ffe17a}.umFx .conc{color:#9fe7ff}
+.umHp{position:relative;height:20px;border-radius:3px;background:#14162c;border:1px solid #000;overflow:hidden}
+.umHp i{position:absolute;inset:0 auto 0 0;background:linear-gradient(#8ff0a0,#3fbf64)}.umHp.mid i{background:linear-gradient(#ffe17a,#e0a23a)}.umHp.low i{background:linear-gradient(#ff9c8e,#d4473a)}
+.umHp b{position:relative;display:block;text-align:center;font:800 13px/20px var(--letter);color:#fff;text-shadow:0 1px 2px #000,0 0 3px #000}
+.umRow{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;font-size:13px;color:#c7cef3}.umRow b{color:#fff}
+.umSl{display:inline-flex;gap:6px;color:var(--hot,#ffd36b)}.umSl small{color:#c7cef3;margin-right:1px}.umSl i{font-style:normal;opacity:.45}
+.bar .barHead{grid-column:1/-1;font:700 11px var(--letter);letter-spacing:.08em;text-transform:uppercase;color:#9aa3d6;margin:4px 0 -2px;padding-bottom:2px;border-bottom:1px solid #ffffff1a}
+.bar .barHead:first-child{margin-top:0}
+.barCommon{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fill,minmax(40px,1fr));gap:5px}
+.barCommon .ab{width:auto;min-height:40px;padding:4px 2px}.barCommon .ab .nm,.barCommon .ab .k{display:none}.barCommon .ab .cst{top:3px;right:3px;width:7px;height:7px}
+.barCommon .ab .ic .prop{width:24px;height:24px}
+@media(min-width:901px){
+  .top{display:flex;flex-wrap:nowrap;align-items:center;gap:10px;padding:5px 8px}
+  .top .init{order:0;flex:1 1 auto;flex-basis:auto;width:auto;min-width:0;padding:4px 2px}
+  .init .chip .mini{width:36px;height:36px}
+  .hotbar{gap:8px;padding:8px}
+  .hotbar .bar{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+  .hotbar .bar .ab{min-height:58px}
+  .hotbar .bar .barCommon .ab{min-height:40px}
+}
 </style>
 <!-- kik-interface-dec -->
 </head>
@@ -941,24 +977,27 @@ body.inLesson .boardwrap{padding-bottom:var(--coachH,0px)}body.inLesson #bBag,bo
 <div class="app">
   <header class="top">
     <h1>Клетка и кость<small>Пошаговый бой по правилам D&amp;D 5e (2014)</small></h1>
-    <div class="tools">
-      <button class="btn dbg" data-open-dev aria-label="Меню разработчика" title="Меню разработчика">🛠 Разраб</button>
-      <button class="btn" id="bBag" hidden title="Вещи отряда (в бою только посмотреть)">Вещи</button>
-      <button class="btn" id="bNew" title="Пауза, настройки, справка (Esc)">Меню</button>
-    </div>
     <div class="init" id="init" aria-label="Очерёдность ходов"></div>
+    <div class="topMenu" id="topMenu">
+      <button class="btn menuBtn" id="bMenu" aria-label="Меню" aria-haspopup="true" aria-expanded="false" title="Меню">☰</button>
+      <div class="tools" id="topTools" role="menu">
+        <button class="btn" id="bNew" role="menuitem" title="Пауза, настройки, справка (Esc)">Пауза и настройки <small style="opacity:.6">Esc</small></button>
+        <button class="btn" id="bBag" role="menuitem" hidden title="Вещи отряда (в бою только посмотреть)">🎒 Вещи отряда</button>
+        <button class="btn dbg" role="menuitem" data-open-dev aria-label="Меню разработчика" title="Меню разработчика">🛠 Меню разработчика</button>
+      </div>
+    </div>
   </header>
 
-  <div class="boardwrap"><div class="frame"><div id="board" aria-label="Поле боя 8 на 8"></div></div></div>
+  <div class="boardwrap"><div class="status" id="status" aria-live="polite"></div><div class="frame"><div id="board" aria-label="Поле боя 8 на 8"></div></div></div>
 
   <div class="hotbar">
-    <div class="srow"><div class="status" id="status"></div><button class="endt" id="bEnd" disabled title="Enter">Конец хода <small style="opacity:.6;font-size:12px">Enter</small></button></div>
+    <div class="card compact unitMini" id="unitCard" role="button" tabindex="0" title="Нажмите — подробнее о герое"></div>
+    <div class="srow"><button class="endt" id="bEnd" disabled title="Enter">Конец хода <small style="opacity:.6;font-size:12px">Enter</small></button></div>
     <div class="bar" id="bar"></div><nav class="phoneTabs" aria-label="Панели боя"><button class="btn" data-pane="unit">Герой</button><button class="btn" data-pane="log">Журнал</button><button class="btn" data-pane="chat" hidden>Чат</button></nav>
   </div>
 
   <aside><button class="drawerClose" type="button">Закрыть ↓</button>
     <div id="petHud" class="petHUD" aria-live="off"></div>
-    <div class="card compact" id="unitCard"></div>
     <div class="card logcard" id="logCard"><nav class="uiChatTabs" aria-label="История боя" hidden><button class="btn" data-pane="log" aria-selected="true">Журнал</button><button class="btn" data-pane="chat" aria-selected="false">Чат</button></nav><button class="loghd" id="logToggle" aria-expanded="false"><h3>Журнал</h3><span class="last" id="logLast"></span><span id="logArrow">▸</span></button><div class="log" id="log"></div></div>
   </aside>
 </div>
@@ -6606,7 +6645,18 @@ function slotsText(u) {
   for (let l = 1; l <= 3; l++) if (u.slotsMax[l]) out.push(`${l}: ${'✦'.repeat(u.res.slots[l])}${'✧'.repeat(u.slotsMax[l] - u.res.slots[l])}`);
   return out.join(' · ');
 }
-function renderCard() { refreshPetHud(); const u = curU(); if (!u) return; $('#unitCard').innerHTML = cardHTML(u, !!cfg.cardFull, false); }
+function renderCard() { refreshPetHud(); const u = curU(); if (!u) return; $('#unitCard').innerHTML = cardMiniHTML(u); }
+// Короткая карточка героя над панелью действий: портрет, здоровье, движение, искры. Всё остальное — по нажатию.
+function cardMiniHTML(u) {
+  const hpPct = Math.max(0, Math.min(100, (u.hp / u.maxHp) * 100)), low = hpPct <= 30 ? ' low' : hpPct <= 60 ? ' mid' : '';
+  const sl = [1, 2, 3].filter((l) => u.slotsMax?.[l]).map((l) => `<span class="slv" title="Искры ${l} круга: ${u.res.slots[l]} из ${u.slotsMax[l]}"><small>${l}</small>${'✦'.repeat(u.res.slots[l])}<i>${'✧'.repeat(u.slotsMax[l] - u.res.slots[l])}</i></span>`).join('');
+  const fx = u.effects.filter((e) => E.EFFECT_RU[e.id]).map((e) => `<span class="fx" title="${esc(E.EFFECT_RU[e.id])}">${EFFECT_ICON[e.id] || '•'}</span>`).join('') + (u.conc ? `<span class="fx conc" title="Сосредоточение: ${esc(u.conc.name)}">◈</span>` : '');
+  return `<div class="umPic">${miniHTML(u)}</div>
+    <div class="umBody"><div class="umName">${esc(u.name)}${fx ? `<span class="umFx">${fx}</span>` : ''}</div>
+      <div class="umHp${low}" title="Очки здоровья"><i style="width:${hpPct}%"></i><b>${u.hp} / ${u.maxHp}</b></div>
+      <div class="umRow"><span title="Движение: осталось клеток в этот ход">👣 <b>${u.move}</b>/${u.speedNow}</span>${sl ? `<span class="umSl" title="Искры — ячейки заклинаний">${sl}</span>` : ''}</div>
+    </div>`;
+}
 function cardHTML(u, full, popup) {
   const st = Object.entries(u.stats).map(([k, v]) => `<div>${D.STAT_SHORT[k]}<b>${fmt(E.mod(v))}</b></div>`).join('');
   const pip = (cls, on) => `<i class="pip ${cls}${on ? '' : ' used'}"></i>`;
@@ -6810,7 +6860,15 @@ function renderBar() {
     const cst = ab.cost === 'attack' ? 'action' : ab.cost;
     return `<button class="ab r-${cst}${ok ? '' : ' off'}${mode.type === 'ability' && mode.id === id ? ' sel' : ''}" data-ab="${id}" aria-label="${esc(ab.name)}">${i < 9 ? `<span class="k">${i + 1}</span>` : ''}<i class="cst ${cst}"></i><span class="ic">${abilityArt(ab)}</span><span class="nm">${esc(ab.name)}</span>${ab.spell && ab.level ? `<span class="lv">${ab.level}к</span>` : ''}${cnt != null ? `<span class="cnt">${cnt}</span>` : ''}</button>`;
   };
-  bar.innerHTML = [groups.main, groups.bonus, groups.free].filter((g) => g.length).map((g) => g.map(btn).join('')).join('<span class="sep"></span>');
+  // Раскладываем по смыслу: оружие, заклинания, умения класса, предметы; общие действия (рывок, отход…) — маленькими значками внизу.
+  const GENERIC = new Set(['dash', 'disengage', 'dodge', 'help', 'escape', 'hideAction', 'search']);
+  const sec = { weapon: [], spell: [], skill: [], item: [], common: [] };
+  for (const id of shown) { const a = u.abil[id]; (GENERIC.has(id) ? sec.common : a.stash ? sec.item : a.spell ? sec.spell : a.weapon || /^w[A-Z]/.test(id) ? sec.weapon : sec.skill).push(id); }
+  const order = [...sec.weapon, ...sec.spell, ...sec.skill, ...sec.item, ...sec.common];
+  shown.splice(0, shown.length, ...order); // номера 1–9 идут в том порядке, в каком кнопки стоят на экране
+  const head = (txt) => `<span class="barHead">${txt}</span>`;
+  bar.innerHTML = [['weapon', 'Оружие'], ['spell', 'Заклинания'], ['skill', 'Умения'], ['item', 'Предметы']].filter(([k]) => sec[k].length).map(([k, txt]) => head(txt) + sec[k].map(btn).join('')).join('')
+    + (sec.common.length ? head('Общие действия') + `<div class="barCommon">${sec.common.map(btn).join('')}</div>` : '');
   if (u.carried) {
     for (const body of S.units.filter((t) => t.dead && D.hasCargo(t.drop) && E.cheb(u, t) <= 1)) {
       bar.insertAdjacentHTML('beforeend', `<button class="ab r-action" data-body="${esc(body.id)}" title="Обыскать: ${esc(body.name)}. Одно основное действие."${u.actions < 1 ? ' disabled' : ''}><span class="ic">♢</span><span class="nm">Обыскать: ${esc(body.name)}</span></button>`);
@@ -6821,8 +6879,7 @@ function renderBar() {
     const hint = { dir: 'выберите направление', cell: ab.kind === 'teleport' ? 'выберите клетку' : 'выберите центр', allies: `выберите союзников (до ${ab.maxTargets})`, enemy: 'выберите цель', ally: 'выберите союзника', downedAlly: 'выберите упавшего союзника' }[ab.target] || '';
     stEl.innerHTML = `<span class="picked">Выбрано: <b>${esc(ab.name)}</b></span> ${hint}. Esc или правый клик — отмена.` + (ab.target === 'allies' ? ` <button class="confirm" id="bApply">Применить (${(mode.picked || []).length})</button>` : '');
   } else {
-    const extra = u.attacksLeft > 0 ? ` Осталось атак: <b>${u.attacksLeft}</b>.` : '';
-    stEl.innerHTML = `Ход: <b>${esc(u.name)}</b>. Клик по клетке — идти, по врагу — удар оружием (пунктир покажет чем). Заклинание — выберите на панели.${extra}`;
+    stEl.innerHTML = u.attacksLeft > 0 ? `Осталось атак: <b>${u.attacksLeft}</b>` : '';
   }
   appendFieldControls();
   if (lesson) lessonDecorate();
@@ -7544,7 +7601,15 @@ $('#freeBack').onclick = renderHome;
 const openSandbox = () => { renderMenu(); showOnly('mStart'); };
 $('#hFree').onclick = openSandbox;
 $('#sandboxOpen').onclick = openSandbox;
-$('#bNew').onclick = () => openPause();
+$('#bNew').onclick = () => { closeTopMenu(); openPause(); };
+$('#unitCard').addEventListener('click', () => { const u = curU(); if (u) openMonCard(u); });
+$('#unitCard').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); const u = curU(); if (u) openMonCard(u); } });
+// меню «три полоски» в правом углу верхней полосы
+function closeTopMenu() { $('#topMenu').classList.remove('open'); $('#bMenu').setAttribute('aria-expanded', 'false'); }
+$('#bMenu').addEventListener('click', (e) => { e.stopPropagation(); const open = !$('#topMenu').classList.contains('open'); $('#topMenu').classList.toggle('open', open); $('#bMenu').setAttribute('aria-expanded', String(open)); });
+$('#topTools').addEventListener('click', () => setTimeout(closeTopMenu, 0));
+document.addEventListener('click', (e) => { if (!e.target.closest('#topMenu')) closeTopMenu(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#topMenu').classList.contains('open')) { e.stopImmediatePropagation(); closeTopMenu(); } }, true);
 $('#bHome').onclick = () => renderHome();
 
 /* ---------- новый забег ---------- */
@@ -8515,7 +8580,7 @@ document.addEventListener('click', (e) => {
   if (e.target.id === 'cardMore') { cfg.cardFull = !cfg.cardFull; save(); renderCard(); }
   const tk = e.target.closest('[data-take-hero]'); if (tk && RUN) { e.stopPropagation(); act({ k: 'takeover', hero: +tk.dataset.takeHero }); }
 });
-setLogOpen(!!cfg.logOpen);
+setLogOpen(cfg.logOpen ?? true); // журнал открыт сразу: справа теперь много места
 // высота шапки и панели действий меняется (очерёдность, число кнопок) — поле занимает остаток экрана
 // Пересчёт откладываем на следующий кадр (requestAnimationFrame): если менять размер прямо внутри
 // ResizeObserver, браузер ругается «ResizeObserver loop completed…». Панель действий не наблюдаем —
