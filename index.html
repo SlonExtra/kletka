@@ -970,6 +970,41 @@ body.inLesson .boardwrap{padding-bottom:var(--coachH,0px)}body.inLesson #bBag,bo
   .hotbar .bar .ab{min-height:58px}
   .hotbar .bar .barCommon .ab{min-height:40px}
 }
+
+/* верхняя строка: инициатива крупнее и без наложений, справа «Вещи» и ☰ */
+.topMenu{display:flex;gap:8px;align-items:center}
+.bagBtn{min-height:40px;white-space:nowrap}
+@media(min-width:901px){
+  .top .init{gap:8px;align-items:center;padding:4px 2px;scrollbar-width:none}
+  .top .init .chip{position:relative;display:flex;align-items:center;gap:7px;padding:4px 10px 8px 4px;border-radius:30px;background:#1c2049;border:2px solid #ffffff1f;cursor:pointer;flex:none}
+  .top .init .chip .mini{width:42px;height:42px}
+  .top .init .chip .ini{position:static;order:2;min-width:0;height:auto;padding:0;border:0;background:none;color:#c7cef3;font:800 14px var(--letter)}
+  .top .init .chip .ini::before{content:'⚡';font-size:10px;opacity:.6;margin-right:1px}
+  .top .init .chip>i{position:absolute;left:10px;right:10px;bottom:3px;height:3px;margin:0}
+  .top .init .chip.cur{border-color:#ffd448;background:#463862;padding-right:14px}
+  .top .init .chip.cur .cb{order:1;min-width:84px}
+  .top .init .chip.cur .cb b{font:800 15px var(--display);padding:0}
+  .top .init .chip.cur .cb i{height:4px;margin-top:3px}
+  .top .init .chip:hover{border-color:#ffffff66}
+}
+/* карточка героя/врага: колонки рядом, без прокрутки */
+#mMon .sheet.wideSheet{max-width:min(1240px,96vw)!important;width:min(1240px,96vw);max-height:94vh;display:flex;flex-direction:column;overflow:hidden}
+#mMon .sheet.wideSheet #monBody{min-height:0;flex:1;display:flex}
+.unitSheet{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:14px;width:100%;min-height:0;max-height:calc(94vh - 92px)}
+.unitSheet.hero{grid-template-columns:minmax(180px,.75fr) minmax(0,1.15fr) minmax(0,1fr)}
+.usFig .heroFigure{height:100%;min-height:260px;max-height:calc(94vh - 92px);margin:0;background-size:contain;background-color:#000}
+.usMain{min-height:0;overflow:auto;scrollbar-width:thin}.usMain .best{height:100%;box-sizing:border-box}
+.usSide{display:flex;flex-direction:column;gap:10px;min-height:0}
+.usFeat,.usLog{background:linear-gradient(var(--card2),var(--card));border:1px solid var(--line);border-radius:4px;padding:10px 12px}
+.usFeat h3,.usLog h3{font-size:17px;margin:0 0 6px}
+.usFeat ul{margin:0;padding-left:18px;font-size:13px;line-height:1.35;color:#e4e6f3}.usFeat li{margin:2px 0}
+.usFeat{flex:0 1 auto;min-height:80px;overflow:auto;scrollbar-width:thin}
+.usLog{flex:1 1 160px;min-height:160px;display:flex;flex-direction:column}
+.ulList{list-style:none;margin:0;padding:0;overflow:auto;flex:1;min-height:0;font-size:13px;line-height:1.35;scrollbar-width:thin}
+.ulList li{padding:3px 0;border-bottom:1px solid #ffffff0f;color:#e4e6f3}
+.ulList li.ulRound{color:var(--cel-gold,#f3bf50);font-weight:700;border:0;padding-top:6px}
+.ulList li.hit,.ulList li.bad,.ulList li.death{color:#ffb3a8}.ulList li.good,.ulList li.win{color:#9ef0b0}.ulList li.miss{color:#a9b2dc}
+.bar .ab:has(.cnt) .nm{padding:0 11px}
 </style>
 <!-- kik-interface-dec -->
 </head>
@@ -979,10 +1014,10 @@ body.inLesson .boardwrap{padding-bottom:var(--coachH,0px)}body.inLesson #bBag,bo
     <h1>Клетка и кость<small>Пошаговый бой по правилам D&amp;D 5e (2014)</small></h1>
     <div class="init" id="init" aria-label="Очерёдность ходов"></div>
     <div class="topMenu" id="topMenu">
+      <button class="btn bagBtn" id="bBag" hidden title="Вещи отряда (в бою только посмотреть)">🎒 Вещи</button>
       <button class="btn menuBtn" id="bMenu" aria-label="Меню" aria-haspopup="true" aria-expanded="false" title="Меню">☰</button>
       <div class="tools" id="topTools" role="menu">
         <button class="btn" id="bNew" role="menuitem" title="Пауза, настройки, справка (Esc)">Пауза и настройки <small style="opacity:.6">Esc</small></button>
-        <button class="btn" id="bBag" role="menuitem" hidden title="Вещи отряда (в бою только посмотреть)">🎒 Вещи отряда</button>
         <button class="btn dbg" role="menuitem" data-open-dev aria-label="Меню разработчика" title="Меню разработчика">🛠 Меню разработчика</button>
       </div>
     </div>
@@ -6657,7 +6692,7 @@ function cardMiniHTML(u) {
       <div class="umRow"><span title="Движение: осталось клеток в этот ход">👣 <b>${u.move}</b>/${u.speedNow}</span>${sl ? `<span class="umSl" title="Искры — ячейки заклинаний">${sl}</span>` : ''}</div>
     </div>`;
 }
-function cardHTML(u, full, popup) {
+function cardHTML(u, full, popup, split) {
   const st = Object.entries(u.stats).map(([k, v]) => `<div>${D.STAT_SHORT[k]}<b>${fmt(E.mod(v))}</b></div>`).join('');
   const pip = (cls, on) => `<i class="pip ${cls}${on ? '' : ' used'}"></i>`;
   const res = [`<span>${pip('action', u.actions > 0)}Действие${u.actions > 1 ? ' ×' + u.actions : ''}</span>`];
@@ -6677,13 +6712,13 @@ function cardHTML(u, full, popup) {
   const sub = u.kind === 'hero' ? `${esc(u.raceName)} · ${u.clsName} ${u.level} ур.${u.subclassName ? ' · ' + esc(u.subclassName) : ''}` : 'Чудовище';
   const feats = [...(u.features || [])];
   if (u.pet && D.Economy.DESC[u.pet]) feats.push(D.Economy.DESC[u.pet]);
-  return `${popup && u.kind === 'hero' ? heroFigure(u) : ''}<div class="who">${miniHTML(u)}<div><h2>${esc(u.name)}</h2><p>${full ? sub + '<br>' : ''}${esc(S.teams[u.team].name)} · ходит ${who} · раунд ${S.round}</p></div></div>
+  return `${popup && !split && u.kind === 'hero' ? heroFigure(u) : ''}<div class="who">${miniHTML(u)}<div><h2>${esc(u.name)}</h2><p>${full ? sub + '<br>' : ''}${esc(S.teams[u.team].name)} · ходит ${who} · раунд ${S.round}</p></div></div>
     <div class="hpline"><span>Очки здоровья</span><b>${u.hp} / ${u.maxHp}</b></div><div class="bigbar"><i style="width:${(u.hp / u.maxHp) * 100}%"></i></div>
     <div class="res">${res.join('')}</div>
     ${conc || fx ? `<div class="badges">${conc}${fx}</div>` : ''}
     ${full ? `<div class="badges"><span class="badge">Защита <b>${E.acOf(u)}</b></span><span class="badge">Скорость <b>${u.speed}</b></span><span class="badge">Выучка <b>+${u.prof}</b></span>${u.spellDC ? `<span class="badge">СЛ <b>${u.spellDC}</b></span>` : ''}${u.armorName ? `<span class="badge">${esc(u.armorName)}</span>` : ''}</div>
     <div class="stats">${st}</div>
-    ${feats.length ? `<details class="feat"><summary>Особенности (${feats.length})</summary><ul>${feats.map((f) => `<li>${esc(f)}</li>`).join('')}</ul></details>` : ''}` : ''}
+    ${feats.length && !split ? `<details class="feat"><summary>Особенности (${feats.length})</summary><ul>${feats.map((f) => `<li>${esc(f)}</li>`).join('')}</ul></details>` : ''}` : ''}
     ${popup ? '' : `<button class="morebtn" id="cardMore">${full ? 'Скрыть подробности' : `Подробнее: Защита ${E.acOf(u)}, характеристики, особенности`}</button>`}`;
 }
 function raceDesc(r, sub) { const R = D.RACES[r]; const S2 = R.subraces && R.subraces[sub]; return [R.desc, S2 && S2.desc].filter(Boolean).join(' '); }
@@ -6904,8 +6939,33 @@ function plainLine(t){
   if(!p.hit)return head+(p.fumble?'выпала 1 — промах.':`промах (${p.total}, нужно ${p.need}${p.cover?', враг в укрытии':''}).`);
   return head+(p.crit?'крит! ':'попал, ')+(p.dmg?`урон ${p.dmg}`:'без урона')+` (${p.total}, нужно ${p.need}${p.cover?', враг в укрытии':''}).`;
 }
+// Личный журнал каждой пешки: строки общего журнала, где она названа по имени (что делала она и что делали с ней).
+const unitLogs = new Map();
+const nameRe = new Map();
+function unitLogNote(text, plain, kind) {
+  if (!S?.units || /^Порядок:/.test(text)) return;
+  for (const u of S.units) {
+    if (!u.name) continue;
+    let re = nameRe.get(u.name);
+    if (!re) { re = new RegExp('(^|[^\\p{L}\\d])' + u.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\p{L}\\d])', 'u'); nameRe.set(u.name, re); }
+    if (!re.test(text)) continue;
+    const list = unitLogs.get(u.id) || []; list.push({ round: S.round || 0, text: plain || text, full: plain ? text : '', kind: kind || 'info' });
+    if (list.length > 120) list.shift(); unitLogs.set(u.id, list);
+  }
+}
+function unitLogHTML(u) {
+  const list = unitLogs.get(u.id) || [];
+  if (!list.length) return `<p class="small">Пока ничего не происходило.</p>`;
+  let out = '', round = null;
+  for (const e of list.slice().reverse()) {
+    if (e.round !== round) { round = e.round; out += `<li class="ulRound">${round ? 'Раунд ' + round : 'Начало боя'}</li>`; }
+    out += `<li class="${esc(e.kind)}"${e.full ? ` title="${esc(e.full)}"` : ''}>${esc(e.text)}</li>`;
+  }
+  return `<ol class="ulList">${out}</ol>`;
+}
 function addLog(text, kind) {
   const log = $('#log'), p = document.createElement('p'), plain = plainLine(text);
+  unitLogNote(text, plain, kind);
   p.className = kind || 'info';
   if (plain) { p.innerHTML = `<span>${esc(plain)}</span> <button type="button" class="logMore" aria-expanded="false" title="Как считался бросок">подробнее</button><span class="logFull" hidden>${esc(text)}</span>`; }
   else p.textContent = text;
@@ -7276,7 +7336,7 @@ function startBattle(seed) {
   const r = E.setupBattle({ deployment:cfg.ctrl.A==='human'&&cfg.mode==='pvp'?{players:['p1']}:undefined,mode: cfg.mode, level: cfg.level, partyA: cfg.partyA, partyB: cfg.partyB, seed, map, foes: cfg.mode === 'pvp' ? null : cfg.foes });
   S = r.state; mode = { type: 'move' }; lastHumanTeam = null; aiRunning = false; busy = false;
   for (const u of S.units) u.slotsMax = u.slotsMax || u.res.slots.slice();
-  $('#log').innerHTML = '';
+  $('#log').innerHTML = ''; unitLogs.clear();
   buildBoard(); fitBoard(); renderAll(true);
   playEvents(r.events).then(after);
 }
@@ -8263,7 +8323,7 @@ function startTowerBattle(opts, cmds) {
   const r = E.createBattle(opts);
   if (cmds && cmds.length) { for (const c of cmds) E.apply(r.state, c); r.events = r.events.filter((e) => e.t === 'log').concat([{ t: 'log', text: '— Вы подключились к бою —', kind: 'round' }]); }
   S = r.state; mode = { type: 'move' }; lastHumanTeam = null; aiRunning = false; busy = false;
-  $('#log').innerHTML = '';
+  $('#log').innerHTML = ''; unitLogs.clear();
   document.querySelector('.top h1 small').textContent = `Башня · этаж ${RUN.floor} · ${T.NODES[RUN.pending.node.type].name}`;
   buildBoard(); fitBoard(); renderAll(true);
   playEvents(r.events).then(after);
@@ -8676,6 +8736,7 @@ board.addEventListener('click', (e) => {
     const picker=ECO.ids(b.drop).length?`<div class="row2">${[...new Set(ECO.ids(b.drop))].map(id=>`<button class="btn" data-search-body="${esc(b.id)}" data-loot-item="${esc(id)}" ${near&&hero.actions>0?'':'disabled'}>Взять · ${esc((D.CONSUMABLES[id]||D.itemDef(id)).name)}</button>`).join('')}</div>`:'';
     return `<h3>${esc(b.name)}</h3>${cargoList(b.drop)}${leave}${picker}<p class="small">${hint}</p><button class="btn pri" data-search-body="${esc(b.id)}" ${near && hero.actions > 0 ? '' : 'disabled'}>Обыскать</button>`;
   }).join('');
+  $('#mMon .sheet').classList.remove('wideSheet');
   hideTip(); openModal('mMon');
 });
 $('#monBody').addEventListener('click', (e) => {
@@ -8684,10 +8745,18 @@ $('#monBody').addEventListener('click', (e) => {
   closeModal('mMon');
   human([{ type: 'loot', unitId: curU().id, bodyId: btn.dataset.searchBody, item:btn.dataset.lootItem, leave:btn.dataset.lootItem?$('#monBody').querySelector(`[data-leave-body="${CSS.escape(btn.dataset.searchBody)}"]`)?.value:null }]);
 });
+function unitFeats(u) { const f = [...(u.features || [])]; if (u.pet && D.Economy.DESC[u.pet]) f.push(D.Economy.DESC[u.pet]); return f; }
 function openMonCard(unit) {
   if (!unit) return;
-  if (unit.kind === 'monster' && unit.tpl && D.MONSTERS[unit.tpl]) $('#monBody').innerHTML = bestCardHTML(unit.tpl, unit);
-  else $('#monBody').innerHTML = `<div class="best">${cardHTML(unit, true, true)}</div>`;
+  // Всё на одном экране, без прокрутки: слева герой, по центру цифры, справа особенности и личный журнал.
+  const logBox = `<section class="usLog"><h3>Журнал: ${esc(unit.name)}</h3>${unitLogHTML(unit)}</section>`;
+  if (unit.kind === 'monster' && unit.tpl && D.MONSTERS[unit.tpl]) $('#monBody').innerHTML = `<div class="unitSheet mon"><div class="usMain">${bestCardHTML(unit.tpl, unit)}</div><div class="usSide">${logBox}</div></div>`;
+  else {
+    const feats = unitFeats(unit);
+    $('#monBody').innerHTML = `<div class="unitSheet${unit.kind === 'hero' ? ' hero' : ''}">${unit.kind === 'hero' ? `<div class="usFig">${heroFigure(unit)}</div>` : ''}<div class="usMain"><div class="best">${cardHTML(unit, true, true, true)}</div></div>
+      <div class="usSide">${feats.length ? `<section class="usFeat"><h3>Особенности</h3><ul>${feats.map((f) => `<li>${esc(f)}</li>`).join('')}</ul></section>` : ''}${logBox}</div></div>`;
+  }
+  $('#mMon .sheet').classList.add('wideSheet');
   hideTip(); openModal('mMon');
 }
 function openHelp(tab) { if (tab) helpTab = tab; $('#bsQ').value = ''; renderHelp(); openModal('mBest'); }
@@ -9559,7 +9628,7 @@ function lessonStart(){
  ctx.mode='lesson';cfg.ctrl={A:'human',B:'ai'};
  S=lessonState();mode={type:'move'};lastHumanTeam=null;aiRunning=false;busy=false;
  for(const u of S.units)u.slotsMax=u.slotsMax||u.res.slots.slice();
- $('#log').innerHTML='';buildBoard();fitBoard();
+ $('#log').innerHTML='';unitLogs.clear();buildBoard();fitBoard();
  $('#coach').hidden=false;document.body.classList.add('inLesson');
  lessonStats('start');renderAll(true);lessonShow();
 }
