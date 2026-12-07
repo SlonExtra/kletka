@@ -1012,6 +1012,17 @@ section.shut{flex:none!important;min-height:0!important}section.shut .usBody{dis
 .unitSheet.sideShut{grid-template-columns:minmax(0,1.1fr) minmax(170px,220px)}.unitSheet.hero.sideShut{grid-template-columns:minmax(180px,.75fr) minmax(0,1.3fr) minmax(170px,220px)}
 .unitSheet.sideShut .usSide{align-self:start}
 #mMon .sheet.wideSheet:has(.sideShut){width:min(1020px,96vw)}
+#init .chip.initWait{opacity:0;transform:scale(.6)}#init .chip.initLand{animation:initLand .42s ease-out}
+@keyframes initLand{0%{transform:scale(1.25);filter:brightness(1.8)}100%{transform:none;filter:none}}
+@media(min-width:901px){
+  .top .init .chip{display:grid;grid-template-columns:auto auto;grid-template-rows:auto auto;column-gap:7px;row-gap:3px;align-items:center;padding:4px 12px 4px 4px;transition:opacity .2s,transform .2s}
+  .top .init .chip .mini{grid-column:1;grid-row:1/3}
+  .top .init .chip .ini{grid-column:2;grid-row:1;align-self:end;line-height:1}
+  .top .init .chip>i{position:static;grid-column:2;grid-row:2;align-self:start;width:100%;min-width:34px;height:4px;margin:0}
+  .top .init .chip.cur{grid-template-columns:auto auto auto;padding-right:14px}
+  .top .init .chip.cur .cb{grid-column:2;grid-row:1/3}
+  .top .init .chip.cur .ini{grid-column:3;grid-row:1/3;align-self:center}
+}
 </style>
 <!-- kik-interface-dec -->
 </head>
@@ -6809,8 +6820,12 @@ board.addEventListener('pointerup',ev=>{if(S?.phase!=='deployment')return;ev.sto
 board.addEventListener('contextmenu',ev=>{if(S?.phase==='deployment'){ev.preventDefault();ev.stopImmediatePropagation();}},true);
 async function initiativeScene(){
   if(!S)return;
-  clearFormationView();renderTokens(true);renderInit();
+  clearFormationView();renderTokens(true);renderInit();renderCard();renderBar();
   if(cfg.speed==='turbo'||reduce||auto||cfg.testAI)return;
+  $('#status').textContent=''; // подсказка расстановки больше не нужна, а «чей ход» покажем после сборки очереди
+  // Полоса очерёдности собирается на глазах: сначала пустая, фишки прилетают в неё с поля по порядку.
+  const chips=[...document.querySelectorAll('#init .chip')];for(const c of chips)c.classList.add('initWait');
+  const reveal=c=>{if(c&&c.classList.contains('initWait')){c.classList.remove('initWait');c.classList.add('initLand');setTimeout(()=>c.classList.remove('initLand'),450);}};
   const scene=document.createElement('div');scene.className='initiativeScene';scene.setAttribute('aria-label','Броски инициативы. Нажмите, чтобы пропустить.');board.append(scene);
   const dice=[];
   for(const id of S.order){const u=E.unitById(S,id),el=tokEl(id);if(!el)continue;
@@ -6820,11 +6835,12 @@ async function initiativeScene(){
   let done;const wait=new Promise(resolve=>done=resolve);document.addEventListener('pointerdown',stop,true);document.addEventListener('keydown',stop,true);
   const ghosts=[];
   const timer=setTimeout(()=>{for(const [i,id] of S.order.entries()){const a=tokEl(id)?.querySelector('.disc'),b=document.querySelector('#init [data-id="'+id+'"] .disc');if(!a||!b)continue;
-    const from=a.getBoundingClientRect(),to=b.getBoundingClientRect(),ghost=a.cloneNode(false);
+    const from=a.getBoundingClientRect(),to=b.getBoundingClientRect(),ghost=a.cloneNode(false),chip=b.closest('.chip');
     ghost.classList.add('initiativeGhost');Object.assign(ghost.style,{left:from.left+'px',top:from.top+'px',width:from.width+'px',height:from.height+'px'});document.body.append(ghost);ghosts.push(ghost);
-    ghost.animate([{transform:'none',opacity:1},{transform:`translate(${to.left-from.left}px,${to.top-from.top}px) scale(${to.width/from.width})`,opacity:.4}],{duration:550,delay:i*30,fill:'forwards'});
+    const fly=ghost.animate([{transform:'none',opacity:1},{transform:`translate(${to.left-from.left}px,${to.top-from.top}px) scale(${to.width/from.width})`,opacity:1}],{duration:520,delay:i*140,easing:'cubic-bezier(.3,.7,.3,1)',fill:'forwards'});
+    fly.onfinish=()=>{reveal(chip);ghost.remove();};
   }},1300);
-  await Promise.race([wait,sleep(2250)]);clearTimeout(timer);document.removeEventListener('pointerdown',stop,true);document.removeEventListener('keydown',stop,true);scene.remove();for(const n of [...dice,...ghosts])n.remove();
+  await Promise.race([wait,sleep(1300+520+140*S.order.length+250)]);clearTimeout(timer);document.removeEventListener('pointerdown',stop,true);document.removeEventListener('keydown',stop,true);scene.remove();for(const n of [...dice,...ghosts])n.remove();for(const c of chips)reveal(c);
 }
 // Что герой может сделать руками рядом с собой: двери, рычаги, жаровни, золото. Каждое — быстрое действие (бонус).
 let brazierAt=null;
