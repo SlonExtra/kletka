@@ -53,6 +53,7 @@ assert.equal(run.base.gold,initial.a+6);
  assert.equal(o.economyVersion,2);assert.equal(ECO.ids(ECO.ownCargo(o,'p1')).length,4,'старая общая сумка разложена по героям');}
 for(const key of ['inventorA','inventorB','druidA','druidB'])for(const variant of ['face','bust','figure'])assert.ok(fs.existsSync(path.join(game,'img',`art-${key}-${variant}.webp`)));
 for(const key of Object.keys(D.Economy.PETS))assert.ok(fs.existsSync(path.join(game,'img',`pet-${key}.webp`)));
+for(const key of Object.keys(D.Economy.PETS))for(const pose of ['happy','sad','scared','alarm','sleepy','celebrate','worried','trick','petted','resting'])assert.ok(fs.existsSync(path.join(game,'img',`pet-${key}-${pose}.webp`)),`pet-${key}-${pose}`);
 for(const key of ['drowned','riverCrab','tideSerpent','emberSoul','forgeGolem','forgeExile','harpy','stormBird'])assert.ok(fs.existsSync(path.join(game,'img',`art-${key}-face.webp`)));
 for(const match of html.matchAll(/url\(['"]?(img\/[\w.-]+)['"]?\)/g))assert.ok(fs.existsSync(path.join(game,match[1])),match[1]);
 for(let i=0;i<D.FIELD_TOWERS.length;i++)assert.ok(fs.existsSync(path.join(game,'img',`tower-${i}.webp`)));
