@@ -25,7 +25,7 @@ const testOpenAll=D.TEST_OPEN_ALL;D.TEST_OPEN_ALL=false; // проверяем �
 const run=T.newRun({seed:2345,players:[{pid:'a',name:'А'},{pid:'b',name:'Б'}],party:D.DEFAULT_PARTY.map((h,i)=>({...h,owner:i%2?'b':'a'})),difficulty:'tactician',bankHost:'a',base:T.newBase(),bases:{b:T.newBase()}});
 const initial={a:run.base.gold,b:T.baseFor(run,'b').gold};
 run.wallet.a=6;run.wallet.b=9;
-T.supplyBag(run,'b').scoutScroll=1;
+T.supplyBag(run,'h1').scoutScroll=1; // сумки теперь у героев: h1 — герой игрока b
 assert.equal(T.cargoOf(run).supplies.scoutScroll,1);
 T.endExpedition(run,'win');
 assert.equal(run.base.gold,initial.a+6);
@@ -39,6 +39,18 @@ const before=JSON.stringify(run.receipts);
 T.endExpedition(run,'win');
 assert.equal(JSON.stringify(run.receipts),before);
 assert.equal(run.base.gold,initial.a+6);
+// сумки по героям, общая куча этажа, надеть прямо из кучи
+{const ECO=D.Economy;const r=T.newRun({seed:11,party:D.DEFAULT_PARTY.map(h=>({...h})),base:T.newBase()});
+ assert.equal(Object.keys(r.bags).join(),'h0,h1,h2,h3','у каждого героя своя сумка');
+ assert.equal(ECO.capacity(r,'h0'),12+(r.party[0].spec.pet==='donkey'?3:0),'12 клеток на героя');
+ assert.equal(T.moveStock(r,'p1','take','supply','potionHealing',1,'h2'),null);assert.equal(r.provisions.h2.potionHealing,1,'зелье в сумке выбранного героя');
+ assert.equal(T.moveStock(r,'p1','take','item','cloakProtection',1,'h1'),null);assert.equal(T.transfer(r,'p1','h1',0,'h3'),null);assert.equal(JSON.stringify(r.bags.h3),'["cloakProtection"]','передача между героями');
+ T.depart(r);ECO.give(ECO.pile(r),'w1:longsword');const fi=r.party.findIndex(h=>h.spec.cls==='fighter');
+ assert.equal(T.equipFromPile(r,fi,'w1:longsword','main','p1'),null);assert.equal(r.party[fi].spec.equip.main,'w1:longsword','надето прямо из кучи');
+ assert.equal(ECO.ids(r.floorCache).includes('w1:longsword'),false);
+ ECO.give(ECO.pile(r),'potionHealing');r.pending={type:'reward',options:[],taken:0};T.nextFloor(r);assert.equal(r.floorCache,undefined,'куча пропадает на следующем этаже');
+ const o=T.newRun({seed:12,party:D.DEFAULT_PARTY.map(h=>({...h})),base:T.newBase()});o.economyVersion=1;o.bags={p1:['w1:longsword','cloakProtection']};o.provisions={p1:{potionHealing:2}};T.depart(o);T.migrate(o);
+ assert.equal(o.economyVersion,2);assert.equal(ECO.ids(ECO.ownCargo(o,'p1')).length,4,'старая общая сумка разложена по героям');}
 for(const key of ['inventorA','inventorB','druidA','druidB'])for(const variant of ['face','bust','figure'])assert.ok(fs.existsSync(path.join(game,'img',`art-${key}-${variant}.webp`)));
 for(const key of Object.keys(D.Economy.PETS))assert.ok(fs.existsSync(path.join(game,'img',`pet-${key}.webp`)));
 for(const key of ['drowned','riverCrab','tideSerpent','emberSoul','forgeGolem','forgeExile','harpy','stormBird'])assert.ok(fs.existsSync(path.join(game,'img',`art-${key}-face.webp`)));
