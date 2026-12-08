@@ -865,6 +865,7 @@ body.inLesson .boardwrap{padding-bottom:var(--coachH,0px)}body.inLesson #bBag,bo
 /* ui-final-fit */
 .deployment .prepToken .portraitFace{visibility:hidden}
 @media(max-width:600px) and (orientation:portrait){.app>aside.drawerOn:not([data-drawer=unit]) #petHud{display:none}}
+@media(min-width:661px){#petHud{gap:12px;padding:6px 10px}#petHud .petArt{width:116px;height:116px;border-radius:10px;flex:none}#petHud b{font-size:17px}#petHud small{font-size:14px;margin-top:2px}#petHud .petSpeech{font-size:14px;margin-top:4px}}
 @media(min-width:1920px){#mHome .hub{width:min(77vw,1920px)}#mHome .hubScene{max-height:67dvh}}
 
 /* ui-art-layers */
@@ -9574,7 +9575,7 @@ document.addEventListener('click',e=>{
   if(b.id==='hKennel'){renderKennel();openModal('mKennel');uiHint('kennel');return;}
   if(b.id==='kennelBack')return closeModal('mKennel');
   if(b.dataset.adopt)return baseOperation({op:'pet',id:b.dataset.adopt});
-  if(b.dataset.visit){const k=b.dataset.visit,pet=b.querySelector('img');petPreload(k);pet.src=petSrc(k,'pet');pet.animate?.([{transform:'translateY(0)'},{transform:'translateY(-9px)'},{transform:'translateY(0)'}],{duration:400});$('#petReply').textContent=petLines[k];clearTimeout(pet._calm);pet._calm=setTimeout(()=>{pet.src=petSrc(k,b.dataset.rest?'rest':'');},2500);return;}
+  if(b.dataset.visit){const k=b.dataset.visit,pet=b.querySelector('img');petPreload(k);pet.src=petSrc(k,'pet');pet.animate?.([{transform:'translateY(0)'},{transform:'translateY(-9px)'},{transform:'translateY(0)'}],{duration:400});$('#petReply').textContent=petLines[k];clearTimeout(pet._calm);pet._calm=setTimeout(()=>{pet.src=petSrc(k,b.dataset.rest?'rest':'');},6000);return;}
   if(b.dataset.market){const op=b.dataset.market;return baseOperation({op:op==='remove'?'cart':op,id:b.dataset.mid,n:op==='remove'?-1:1});}
   if(b.dataset.left)return act({k:'chestLeft',id:b.dataset.left,cache:b.dataset.cache==='1'});
   if(b.dataset.leaveThing)return act({k:'leaveItem',id:b.dataset.leaveThing});
@@ -9593,18 +9594,20 @@ function arrivalsHTML(base){
     return `<button class="btn" data-market="unload" data-mid="${esc(id)}" ${fit?'':'disabled'}>${esc(d?.name||id)} ×${list.filter(x=>x===id).length} · ${fit?'Принять':ECO.missing(id)}</button>`;
   }).join(' ')+'</section>';
 }
-let lastPetHero=null,lastSpeech=0,petTimer=0,petCalm=0,lastPetEvent=Date.now();
+/* Сколько держится эмоция питомца, прежде чем окно вернётся к спокойному портрету или переключится на другого героя. */
+const PET_MOOD_MS=10000;
+let lastPetHero=null,lastSpeech=0,petTimer=0,petCalm=0,lastPetEvent=Date.now(),petMoodUntil=0,petSwitch=0;
 function petHUD(u,emotion,bubble=true){
   if(!u||!ECO.PETS[u.pet])return;lastPetHero=u.id;
   const box=$('#petHud');if(!box)return;
   const quote=emotion&&bubble&&cfg.petTalk!==false&&Date.now()-lastSpeech>=10000?petLines[u.pet]:'';
   if(quote)lastSpeech=Date.now();
-  petPreload(u.pet);if(emotion!=='sleep')lastPetEvent=Date.now();
+  petPreload(u.pet);if(emotion!=='sleep')lastPetEvent=Date.now();petMoodUntil=emotion&&emotion!=='sleep'?Date.now()+PET_MOOD_MS:0;
   box.className='petHUD mood-'+(emotion||'idle');
   box.innerHTML=petPortrait(u.pet,'',emotion)+`<div><b>${esc(ECO.PETS[u.pet][0])}</b><small>${esc(u.name)}${emotion&&PET_MOOD_TEXT[emotion]?' · '+PET_MOOD_TEXT[emotion]:''}</small><span class="petSpeech">${quote}</span></div>`;
   clearTimeout(petTimer);petTimer=setTimeout(()=>{const t=box.querySelector('.petSpeech');if(t)t.textContent='';},2000);
-  /* Короткие эмоции через 4 секунды сменяются спокойным портретом; тревога, усталость и праздник держатся до следующего события. */
-  clearTimeout(petCalm);if(['crit','kill','sad','hurt','trick'].includes(emotion)){const pet=u.pet,id=u.id;petCalm=setTimeout(()=>{if(lastPetHero!==id)return;const unit=E.unitById(S,id);const mood=unit&&!unit.dead&&!unit.downed&&unit.hp<unit.maxHp*.25?'low':'';const img=box.querySelector('img.petArt');if(img){img.src=petSrc(pet,mood);box.className='petHUD mood-'+(mood||'idle');const t=box.querySelector('small');if(t)t.textContent=(unit?.name||'')+(mood?' · '+PET_MOOD_TEXT[mood]:'');}},4000);}
+  /* Короткие эмоции через PET_MOOD_MS сменяются спокойным портретом; тревога, усталость и праздник держатся до следующего события. */
+  clearTimeout(petCalm);if(['crit','kill','sad','hurt','trick'].includes(emotion)){const pet=u.pet,id=u.id;petCalm=setTimeout(()=>{if(lastPetHero!==id)return;const unit=E.unitById(S,id);const mood=unit&&!unit.dead&&!unit.downed&&unit.hp<unit.maxHp*.25?'low':'';const img=box.querySelector('img.petArt');if(img){img.src=petSrc(pet,mood);box.className='petHUD mood-'+(mood||'idle');const t=box.querySelector('small');if(t)t.textContent=(unit?.name||'')+(mood?' · '+PET_MOOD_TEXT[mood]:'');}},PET_MOOD_MS);}
 }
 function petEvent(e){
   const unit=E.unitById(S,e.unit),cur=curU(),target=E.unitById(S,e.target);
@@ -9619,7 +9622,10 @@ function petEvent(e){
   if(e.t==='float'&&e.color==='miss'&&cur?.pet)return petHUD(cur,'sad');
   if(e.t==='gameOver'&&e.winner==='A')petHUD(S.units.find(x=>x.pet&&x.team==='A'&&!x.dead),'win');
 }
-function refreshPetHud(){const u=curU(),show=u?.pet?u:E.unitById(S,lastPetHero)||S.units.find(x=>x.pet);if(show&&lastPetHero!==show.id)petHUD(show);}
+function refreshPetHud(){const u=curU(),show=u?.pet?u:E.unitById(S,lastPetHero)||S.units.find(x=>x.pet);if(!show||lastPetHero===show.id)return;
+  /* Не перебиваем свежую эмоцию сменой хода — переключимся, когда она отыграет. */
+  const wait=petMoodUntil-Date.now();clearTimeout(petSwitch);if(wait>0){petSwitch=setTimeout(()=>{if(typeof S!=='undefined'&&S)refreshPetHud();},wait+50);return;}
+  petHUD(show);}
 setInterval(()=>{if(typeof S!=='undefined'&&S&&!S.winner&&!document.querySelector('.modal.show:not(.peek)')&&Date.now()-Math.max(lastSpeech,lastPetEvent)>35000&&!$('#petHud')?.classList.contains('mood-sleep')){const u=E.unitById(S,lastPetHero);if(u)petHUD(u,'sleep');}},15000);
 /* Во время хода разворачиваем только изображение внутри жетона. */
 const PORTRAIT_DIRECTION = {
